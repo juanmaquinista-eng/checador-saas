@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 from app.tenancy import SharedOrTenant, TenantScoped
@@ -38,6 +38,7 @@ class Tenant(Base):
     slug: Mapped[str] = mapped_column(String(60), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(160))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    biostar_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)  # platform only
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -183,9 +184,11 @@ class GeocodeCache(Base):
 
 
 class BioStarEmployee(TenantScoped, Base):
-    """Local, non-sensitive mirror of BioStar X's employee directory."""
+    """The employee directory: a mirror of BioStar X (source «biostar») or people added in the panel (source «local»,
+    ids that start with «L-»). The sync never touches local rows."""
     __tablename__ = "biostar_employees"
     biostar_user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    source: Mapped[str] = mapped_column(String(10), default="biostar", nullable=False)
     name: Mapped[str] = mapped_column(String(160), index=True)
     email: Mapped[str | None] = mapped_column(String(180), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(60), nullable=True)

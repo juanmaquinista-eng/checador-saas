@@ -176,6 +176,15 @@ def _m0008_users_and_roles_per_company(conn: Connection) -> None:
             conn.execute(text("ALTER TABLE access_roles DROP CONSTRAINT IF EXISTS access_roles_name_key"))
 
 
+def _m0009_own_directory(conn: Connection) -> None:
+    """Employees added in the panel, and BioStar X switched on per company (on for the principal company)."""
+    from app.tenancy import DEFAULT_TENANT_ID
+    _add_columns(conn, {"biostar_employees": [("source", "VARCHAR(10) NOT NULL DEFAULT 'biostar'")],
+                        "tenants": [("biostar_enabled", "BOOLEAN NOT NULL DEFAULT " + ("0" if conn.dialect.name == "sqlite" else "FALSE"))]})
+    if "tenants" in set(inspect(conn).get_table_names()):
+        conn.execute(text("UPDATE tenants SET biostar_enabled = :yes WHERE id = :id"), {"yes": True, "id": DEFAULT_TENANT_ID})
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -185,6 +194,7 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0006", "Llave del teléfono para firmar checadas con huella, rostro o PIN", _m0006_device_keys),
     ("0007", "Varias empresas en una instalación: los datos actuales pasan a la empresa principal", _m0007_tenants),
     ("0008", "Usuarios y roles personalizados por empresa", _m0008_users_and_roles_per_company),
+    ("0009", "Directorio de empleados propio; BioStar X opcional por empresa", _m0009_own_directory),
 ]
 
 

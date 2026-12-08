@@ -196,7 +196,7 @@ async def synchronize_directory(db: Session, *, actor_id: int | None, trigger: s
     # which is more likely a permission/configuration problem than a real purge.
     removed = held = 0
     if seen_ids:
-        active = db.query(BioStarEmployee).filter(BioStarEmployee.disabled.is_(False)).all()
+        active = db.query(BioStarEmployee).filter(BioStarEmployee.disabled.is_(False), BioStarEmployee.source == "biostar").all()
         missing = sorted(m.biostar_user_id for m in active if m.biostar_user_id not in seen_ids)
         limit = max(MASS_REMOVAL_MIN, int(len(active) * MASS_REMOVAL_SHARE))
         if len(missing) > limit:

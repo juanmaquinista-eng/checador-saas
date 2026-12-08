@@ -20,7 +20,8 @@ import unicodedata
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.models import AccessRole, AppUser, Role
+from app.models import AccessRole, AppUser, Role, Tenant
+from app.tenancy import DEFAULT_TENANT_ID
 
 # module -> (label, [(action, label), ...]). Order = order in the role editor.
 MODULES: list[tuple[str, str, list[tuple[str, str]]]] = [
@@ -113,11 +114,22 @@ def is_admin(user: AppUser) -> bool:
     return user.role == Role.ADMIN
 
 
+# 1.0.0 (SaaS): the license and the BioStar X connection are the platform's (the principal company's); a company only
+# sees BioStar X when the platform switched it on for it.
+PLATFORM_PERMISSIONS = {"license.view", "license.edit", "integration.edit"}
+BIOSTAR_PERMISSIONS = {"integration.view", "employees.sync"}
+
+
 def permissions_of(db: Session, user: AppUser) -> set[str]:
     if user.role == Role.ADMIN:
-        return set(ALL_PERMISSIONS)
-    role = role_of(db, user)
-    return set(role.permissions or []) & PERMISSION_SET if role else set()
+        granted = set(ALL_PERMISSIONS)
+    else:
+        role = role_of(db, user)
+        granted = set(role.permissions or []) & PERMISSION_SET if role else set()
+    if user.tenant_id != DEFAULT_TENANT_ID:
+        company = db.get(Tenant, user.tenant_id)
+        granted -= PLATFORM_PERMISSIONS | (set() if company and company.biostar_enabled else BIOSTAR_PERMISSIONS)
+    return granted
 
 
 def has_perm(db: Session, user: AppUser, permission: str) -> bool:

@@ -31,6 +31,8 @@ from app.biostar_outbox import (bootstrap_legacy_outbox, process_outbox_cycle, o
 from app.migrations import run_migrations, find_duplicate_biostar_links
 from app.config import current_tenant
 from app.tenancy import DEFAULT_TENANT_ID, set_tenant, tenant_from_bearer
+from app.directory import router as directory_router
+from app.platform_admin import router as platform_router
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -278,6 +280,8 @@ app.include_router(system_router)
 app.include_router(_account.router)
 app.include_router(access_router)
 app.include_router(security_log_router)
+app.include_router(directory_router)
+app.include_router(platform_router)
 
 
 from app.netpolicy import (_on_local_listener, _loopback, PROXY_MARKS, client_ip, _is_https, TUNNEL_PREFIXES,  # noqa: E402
@@ -308,7 +312,7 @@ async def security_headers(request: Request, call_next):
 
 
 # 1.0.0 (SaaS): server, license, backups and the BioStar X connection belong to the platform (the principal company).
-PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/integrations/biostar",
+PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/integrations/biostar", "/api/admin/platform",
                   "/api/admin/biostar/sync", "/api/admin/biostar/pending-removals")
 COMPANY_SYSTEM_PATHS = ("/api/admin/system/settings",)  # filtered per company in settings_store
 

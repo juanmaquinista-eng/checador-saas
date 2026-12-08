@@ -41,6 +41,14 @@ def set_tenant(db: Session, tenant_id: int) -> None:
     db.info[_KEY] = tenant_id
 
 
+def ensure_company_active(db: Session, tenant_id: int) -> None:
+    from fastapi import HTTPException
+    from app.models import Tenant
+    company = db.get(Tenant, tenant_id)
+    if company is None or not company.active:
+        raise HTTPException(403, "El servicio de esta empresa está suspendido. Contacta a tu proveedor.")
+
+
 def tenant_of(db: Session) -> int | None:
     return db.info.get(_KEY)
 

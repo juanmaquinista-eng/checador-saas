@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app import evidence, licensing, privacy
 from app.config import settings
 from app.db import get_db
-from app.tenancy import DEFAULT_TENANT_ID, set_tenant
+from app.tenancy import DEFAULT_TENANT_ID, ensure_company_active, set_tenant
 from app.models import AppUser, BioStarEmployee, Geofence, MobileAccessPolicy, MobileSession, Punch, PunchType, Role
 from app.schemas import PunchIn
 from app.scopes import allowed_biostar_ids, ensure_in_scope, require_staff
@@ -170,6 +170,7 @@ def get_mobile_session(credentials: HTTPAuthorizationCredentials = Depends(beare
             or int(payload.get("tv", -1)) != int(user.token_version or 0):
         raise HTTPException(401, "La sesión del teléfono fue cerrada. Inicia sesión de nuevo.")
     set_tenant(db, user.tenant_id)
+    ensure_company_active(db, user.tenant_id)
     if not session.latest_seen and payload.get("gen") == session.refresh_generation:
         # The phone has the newest pair: the previous refresh token stops working. Its hash is kept so that, if it
         # ever comes back, the session is closed (somebody copied it).

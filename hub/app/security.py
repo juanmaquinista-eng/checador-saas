@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import AppUser, Role
-from app.tenancy import set_tenant
+from app.tenancy import ensure_company_active, set_tenant
 
 password_hash = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 bearer = HTTPBearer(auto_error=False)
@@ -133,6 +133,7 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Autenticación requerida.")
     user, payload = decode_token(credentials.credentials, db)
     set_tenant(db, user.tenant_id)  # from here on this request only sees the user's company
+    ensure_company_active(db, user.tenant_id)
     scope = payload.get("scope", FULL)
     if scope == MFA:
         raise HTTPException(status_code=401, detail="Falta el código de verificación en dos pasos.")
