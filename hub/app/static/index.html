@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>CANE-IT | Attendance Hub</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet-1.9.4/leaflet.css">
+  <link rel="stylesheet" href="/static/styles.css?v=0.9.3">
+  <link rel="stylesheet" href="/static/ui.css?v=0.9.3">
+</head>
+<body>
+  <div id="login-view" class="login-shell">
+    <section class="login-card">
+      <div class="brand-mark">CI</div>
+      <div class="eyebrow"><span data-brand-name>CANE-IT</span> · ATTENDANCE HUB</div>
+      <h1>Control de asistencia</h1>
+      <p class="muted" data-brand-tagline>Acceso seguro al portal de administración y checadas móviles.</p>
+      <form id="login-form" class="form-stack">
+        <label>Usuario<input id="login-user" autocomplete="username" required placeholder="Tu usuario"></label>
+        <label>Contraseña<input id="login-pass" type="password" autocomplete="current-password" required placeholder="Tu contraseña"></label>
+        <button class="btn btn-primary btn-block" type="submit">Iniciar sesión <span>→</span></button>
+      </form>
+      <div id="login-error" class="error-text" role="alert"></div>
+      <div id="login-step"></div>
+      <p class="login-links"><button type="button" class="link-button" id="forgot-link">¿Olvidaste tu contraseña?</button></p>
+      <p class="login-foot">Protegido con autenticación de sesión y conexión cifrada.</p>
+    </section>
+  </div>
+
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><div class="brand-mark small">CI</div><div><strong data-brand-name>CANE-IT</strong><small>ATTENDANCE HUB</small></div></div>
+      <div class="workspace-label">ESPACIO DE TRABAJO</div>
+      <nav id="navigation">
+        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">◫</span>Resumen</button>
+        <button class="nav-item" data-view="employees"><span class="nav-icon">♙</span>Directorio BioStar X</button>
+        <button class="nav-item" data-view="geofences"><span class="nav-icon">◎</span>Geocercas</button>
+        <button class="nav-item" data-view="punches"><span class="nav-icon">◷</span>Checadas</button>
+        <button class="nav-item" data-view="reports"><span class="nav-icon">▤</span>Reportes</button>
+        <button class="nav-item" data-view="anomalies"><span class="nav-icon">⚑</span>Alertas de checada</button>
+        <button class="nav-item" data-view="access"><span class="nav-icon">♔</span>Usuarios y roles<span class="nav-count hidden" id="nav-requests"></span></button>
+        <button class="nav-item" data-view="security"><span class="nav-icon">⛨</span>Bitácora de seguridad</button>
+        <button class="nav-item" data-view="system"><span class="nav-icon">♥</span>Salud y respaldos</button>
+        <button class="nav-item" data-view="license"><span class="nav-icon">✦</span>Licencia y teléfonos</button>
+        <button class="nav-item" data-view="integration"><span class="nav-icon">⌘</span>Integración BioStar X</button>
+        <button class="nav-item" data-view="sync"><span class="nav-icon">⇅</span>Cola de eventos</button>
+        <button class="nav-item" data-view="control"><span class="nav-icon">⚙</span>Servicios y configuración</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection"><i></i><span>Middleware operativo</span></div>
+        <button id="logout-btn" class="logout-btn">↪ Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button id="menu-toggle" class="icon-button" aria-label="Abrir menú">☰</button>
+        <div><div class="eyebrow" id="top-eyebrow">PANEL DE CONTROL</div><h2 id="page-title">Resumen</h2></div>
+        <button class="user-chip" id="user-chip" type="button" title="Mi cuenta"><div class="avatar" id="user-avatar">A</div><div><strong id="user-name">Administrador</strong><small id="user-role">Administrador</small></div></button>
+      </header>
+      <div class="page-wrap">
+        <section id="view-dashboard" class="view"></section>
+        <section id="view-employees" class="view hidden"></section>
+        <section id="view-geofences" class="view hidden"></section>
+        <section id="view-punches" class="view hidden"></section>
+        <section id="view-integration" class="view hidden"></section>
+        <section id="view-sync" class="view hidden"></section>
+        <section id="view-reports" class="view hidden"></section>
+        <section id="view-license" class="view hidden"></section>
+        <section id="view-anomalies" class="view hidden"></section>
+        <section id="view-access" class="view hidden"></section>
+        <section id="view-security" class="view hidden"></section>
+        <section id="view-system" class="view hidden"></section>
+        <section id="view-control" class="view hidden"></section>
+      </div>
+      <footer>© 2026 CANE-IT · Control de asistencia móvil<span>Versión 0.9.3</span></footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/vendor/leaflet-1.9.4/leaflet.js"></script>
+  <script src="/static/app.js?v=0.9.3" defer></script>
+  <script src="/static/control.js?v=0.9.3" defer></script>
+  <script src="/static/access.js?v=0.9.3" defer></script>
+</body>
+</html>

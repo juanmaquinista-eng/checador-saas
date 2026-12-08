@@ -1,0 +1,10 @@
+.env
+.venv
+__pycache__
+*.pyc
+*.db
+.pytest_cache
+.git
+ui-preview.png
+backups
+logs

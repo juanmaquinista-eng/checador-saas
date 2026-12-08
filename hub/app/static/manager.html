@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Administrador de servicios CANE-IT</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/static/styles.css?v=0.9.3">
+  <link rel="stylesheet" href="/static/manager.css?v=0.9.3">
+  <link rel="stylesheet" href="/static/ui.css?v=0.9.3">
+</head>
+<body class="mgr">
+  <header class="mgr-top">
+    <div class="brand"><img src="/icon.png" alt="" class="mgr-icon"><div><strong>Administrador de servicios</strong><small>CANE-IT ATTENDANCE HUB</small></div></div>
+    <div class="mgr-meta" id="mgr-meta"></div>
+    <div class="mgr-actions">
+      <button class="btn btn-secondary" data-open="panel">Abrir panel web</button>
+      <button class="btn btn-secondary" data-open="data">Carpeta de datos</button>
+      <button class="btn btn-secondary" id="refresh">Actualizar</button>
+    </div>
+  </header>
+  <main class="mgr-main">
+    <div id="mgr-notice"></div>
+    <section><h3 class="mgr-h">Servicios de CANE-IT</h3><div id="own" class="service-grid"><div class="empty">Cargando…</div></div></section>
+    <section id="related-wrap" class="hidden"><h3 class="mgr-h">Servicios relacionados en este servidor</h3><div class="table-card"><div class="table-scroll"><table><thead><tr><th>Servicio</th><th>Nombre en Windows</th><th>Estado</th><th>Inicio</th><th></th></tr></thead><tbody id="related"></tbody></table></div></div></section>
+    <section>
+      <div class="table-card"><div class="table-toolbar"><div><h4>Restablecer contraseña o dos pasos</h4><p class="hint">Para cuando nadie puede entrar al panel. Se genera una contraseña temporal que se debe cambiar al iniciar sesión. Queda registrado en la bitácora de seguridad.</p></div></div>
+        <div class="table-scroll"><table><thead><tr><th>Cuenta</th><th>Tipo</th><th>Dos pasos</th><th>Estado</th><th></th></tr></thead><tbody id="accounts"><tr><td colspan="5" class="empty">Cargando…</td></tr></tbody></table></div></div>
+    </section>
+    <section>
+      <div class="table-card"><div class="table-toolbar"><div><h4>Restaurar un respaldo completo</h4><p class="hint">Para mover CANE-IT a otro servidor o recuperarlo después de una falla. Usa un archivo <code>.caneitbk</code> (base de datos, llaves, certificado y configuración) y su contraseña. Lo que hay ahora se guarda aparte antes de reemplazarlo.</p></div><button class="btn btn-secondary" id="restore-open">Restaurar…</button></div></div>
+    </section>
+    <section>
+      <div class="table-card"><div class="table-toolbar log-toolbar"><h4>Bitácora</h4>
+        <select id="log-source"><option value="service">Servicio de Windows</option><option value="app">Aplicación</option><option value="update">Actualizaciones</option></select>
+        <label class="check-line"><input type="checkbox" id="log-live" checked> En vivo</label>
+        <button class="btn btn-secondary" data-open="logs">Abrir carpeta</button></div>
+        <pre class="mgr-log" id="log"></pre></div>
+    </section>
+  </main>
+  <div class="modal-backdrop hidden" id="token-modal"><div class="access-modal mgr-modal"><div class="modal-header"><h3>Instalar Cloudflare Tunnel</h3></div>
+    <p class="hint">Pega el token de Zero Trust → Networks → Tunnels → «Install and run a connector».</p>
+    <div class="field"><input id="token-input" type="password" autocomplete="off" placeholder="eyJhIjoi…"></div>
+    <div class="form-actions"><button class="btn btn-secondary" id="token-cancel">Cancelar</button><button class="btn btn-primary" id="token-ok">Instalar</button></div></div></div>
+  <div class="modal-backdrop hidden" id="reset-modal"><div class="access-modal mgr-modal"><div class="modal-header"><h3 id="reset-title">Restablecer cuenta</h3></div>
+    <div class="form-stack"><label class="check-line"><input type="checkbox" id="reset-pass" checked> Generar una contraseña temporal</label>
+    <label class="check-line"><input type="checkbox" id="reset-2fa"> Quitar la verificación en dos pasos (teléfono perdido)</label></div>
+    <div id="reset-result"></div>
+    <div class="form-actions"><button class="btn btn-secondary" id="reset-cancel">Cerrar</button><button class="btn btn-primary" id="reset-ok">Restablecer</button></div></div></div>
+  <div class="modal-backdrop hidden" id="restore-modal"><div class="access-modal mgr-modal"><div class="modal-header"><h3>Restaurar respaldo completo</h3></div>
+    <div class="notice amber">Se detendrá CANE-IT unos segundos y los datos actuales se reemplazarán por los del respaldo. Las checadas posteriores al respaldo que no estén en él se perderán.</div>
+    <div class="form-stack"><div class="field"><label>Archivo de respaldo (.caneitbk)<input id="restore-file" type="file" accept=".caneitbk"></label></div>
+    <div class="field"><label>Contraseña del respaldo<input id="restore-pass" type="password" autocomplete="off"></label></div></div>
+    <div id="restore-result"></div>
+    <div class="form-actions"><button class="btn btn-secondary" id="restore-cancel">Cerrar</button><button class="btn btn-danger" id="restore-ok">Verificar y restaurar</button></div></div></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/manager.js?v=0.9.3" defer></script>
+</body>
+</html>

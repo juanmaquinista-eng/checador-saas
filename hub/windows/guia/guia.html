@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Guía de instalación · CANE-IT Attendance Hub 0.9.3</title>
+<style>h2,h3{break-after:avoid;page-break-after:avoid}h3+p,h3+ul{break-before:avoid}
+@page{size:Letter;margin:18mm 18mm 20mm}
+body{font-family:'Liberation Sans',Arial,sans-serif;color:#172033;font-size:10.5pt;line-height:1.5}
+h1{font-size:24pt;margin:0 0 4px}h2{font-size:14pt;margin:22px 0 6px;color:#101827;border-bottom:2px solid #2e6be6;padding-bottom:4px;page-break-after:avoid}
+h3{font-size:11pt;margin:14px 0 4px}
+.cover{background:#101827;color:#fff;padding:28px 30px;border-radius:14px;margin-bottom:20px}.cover p{color:#a9b7cc;margin:4px 0 0}
+.mark{display:inline-block;width:44px;height:44px;border-radius:11px;background:#2e6be6;color:#fff;font-weight:700;font-size:18px;text-align:center;line-height:44px;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:9.5pt}td,th{border:1px solid #dfe5ee;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f3f6fb}
+.note{background:#fff6e5;border:1px solid #f3d9a4;border-radius:8px;padding:8px 12px;margin:10px 0}.ok{background:#e8f7f0;border:1px solid #b6e4cf;border-radius:8px;padding:8px 12px;margin:10px 0}.warn{background:#fff6e5;border:1px solid #f3d9a4;color:#6b4a00;padding:10px 14px;border-radius:8px;margin:10px 0}
+code{background:#f3f6fb;padding:1px 4px;border-radius:4px;font-size:9.5pt}ol li,ul li{margin:3px 0}
+</style></head><body>
+<div class="cover"><div class="mark">CI</div><h1>Guía de instalación</h1><p>CANE-IT Attendance Hub 0.9.3 · Servidor Windows</p></div>
+
+<h2>1. Requisitos</h2>
+<table><tr><th>Elemento</th><th>Mínimo</th></tr>
+<tr><td>Sistema</td><td>Windows 10/11 de 64 bits o Windows Server 2016 o posterior</td></tr>
+<tr><td>Equipo</td><td>2 núcleos, 4 GB de RAM, 2 GB libres en disco (más espacio para respaldos)</td></tr>
+<tr><td>Red</td><td>Acceso HTTPS al servidor BioStar X. La licencia no necesita internet</td></tr>
+<tr><td>Permisos</td><td>Cuenta de administrador de Windows para instalar</td></tr>
+<tr><td>BioStar X</td><td>Una cuenta de servicio con permiso para consultar usuarios y eventos</td></tr></table>
+<p>No necesitas instalar Python, bases de datos ni ningún otro programa: todo viene dentro del instalador.</p>
+<p><b>Capacidad comprobada:</b> en pruebas de carga, 500 empleados checando a la vez (100 al mismo tiempo) fueron aceptados sin pérdidas ni duplicados, tanto con la base incluida (SQLite) como con PostgreSQL. Para más de 300 empleados, o varios supervisores consultando reportes al mismo tiempo, se recomiendan 4 núcleos, 8 GB de RAM y PostgreSQL.</p>
+
+<h2>2. Instalar</h2>
+<ol>
+<li>Ejecuta <code>CANE-IT-AttendanceHub-Setup-0.9.3.exe</code>.</li>
+<li>Como esta versión de prueba no tiene firma digital, Windows puede mostrar «Windows protegió su PC». Elige <b>Más información → Ejecutar de todas formas</b>.</li>
+<li>Acepta el contrato, elige la carpeta (recomendado dejar la propuesta) y el <b>puerto HTTPS</b>. Deja 8443 si BioStar X está en el mismo servidor.</li>
+<li>El instalador copia el programa, registra el servicio de Windows, abre el puerto en el firewall (solo redes privadas y de dominio) e inicia todo. Tarda 1 a 2 minutos.</li>
+<li>Al terminar, deja marcado «Abrir el asistente de configuración».</li>
+</ol>
+<div class="note">CANE-IT crea su propia <b>entidad certificadora local</b> para este servidor y la instala como de confianza en el propio servidor, así que en él el navegador abre sin avisos. Esa entidad solo puede firmar los nombres de este servidor y direcciones de red privada, nunca sitios de internet. En los demás equipos de la oficina el navegador avisa la primera vez: descarga el <b>certificado raíz</b> en <i>Servicios y configuración → Servicios → Descargar certificado raíz</i> (solo desde la red local) e instálalo como «Entidades de certificación raíz de confianza», o sube un certificado de tu dominio. Al desinstalar CANE-IT se retira del servidor.</div>
+
+<h2>3. Asistente de configuración</h2>
+<table><tr><th>Paso</th><th>Qué haces</th></tr>
+<tr><td>1. Administrador</td><td><b>¿Cambias de servidor?</b> Usa «Restaurar un respaldo completo» en este paso (ver sección 6) y se recupera todo, sin crear nada nuevo. Si es una instalación nueva, creas tu usuario y contraseña. Por seguridad este paso solo funciona abriendo el asistente desde el propio servidor (<code>https://localhost:8443/setup</code>). <b>No se aceptan</b> usuarios como admin, administrador, root, test o soporte (ni variantes como Admin1 o superadmin), ni contraseñas que aparezcan en las listas de contraseñas filtradas, que contengan tu usuario o nombre, o sean secuencias del teclado. Usa algo como <code>jperez</code> y una frase con palabras sin relación, por ejemplo <code>Tigre-Azul-Montaña-77</code>.</td></tr>
+<tr><td>2. Dos pasos</td><td>Obligatorio. Escanea el código QR con Google Authenticator o Microsoft Authenticator, escribe el código de 6 dígitos y guarda los 10 códigos de recuperación («Descargar .txt» o «Imprimir»).</td></tr>
+<tr><td>3. Empresa</td><td>Nombre, leyenda, color y logotipo.</td></tr>
+<tr><td>4. BioStar X</td><td>Dirección del «Public Access Port (Unified Gateway)» de BioStar X: <code>https://127.0.0.1</code> si está en este mismo equipo, o por ejemplo <code>https://192.168.1.50</code> (agrega <code>:puerto</code> solo si no es 443, sin /api). Cuenta de servicio y contraseña. Usa «Probar conexión». Si BioStar X usa su certificado de fábrica, aparece «Ver certificado»: revisa los datos y pulsa «Confiar en este certificado» (ver sección 11). Puedes omitir este paso y hacerlo después.</td></tr>
+<tr><td>5. Acceso remoto</td><td>Opcional: token de Cloudflare Tunnel para celulares con datos móviles (ver sección 5).</td></tr>
+<tr><td>6. Respaldos</td><td>Obligatorio. Escribe la <b>contraseña de respaldos completos</b> (mínimo 12 caracteres) y, recomendado, una <b>carpeta fuera del servidor</b> (unidad de red o USB) donde se deja una copia cifrada cada día. Guarda la contraseña fuera del servidor: sin ella el respaldo no se puede abrir.</td></tr>
+<tr><td>7. Licencia</td><td>Pulsa «Generar código para licencia nueva» y envía el código a CANE-IT. Si ya tenías licencia (reinstalación o cambio de equipo) usa «Recuperarla». Sin licencia funciona en modo demostración con 2 empleados (ver sección 9).</td></tr>
+<tr><td>8. Listo</td><td>Se sincronizan los empleados de BioStar X y entras al panel.</td></tr></table>
+
+<h2>4. Qué quedó instalado</h2>
+<table><tr><th>Componente</th><th>Detalle</th></tr>
+<tr><td>Servicio «CANE-IT Attendance Hub»</td><td>Inicia solo con Windows y se reinicia si falla. Sin ventanas de consola.</td></tr>
+<tr><td>Portal web</td><td><code>https://&lt;servidor&gt;:8443</code> para la red local. Acceso directo en el escritorio y el menú Inicio.</td></tr>
+<tr><td>Icono junto al reloj</td><td>Verde si todo responde y rojo si no. Abre el panel, la carpeta de bitácoras o reinicia el servicio.</td></tr>
+<tr><td>Programa</td><td><code>C:\Program Files\CANE-IT\Attendance Hub</code></td></tr>
+<tr><td>Datos</td><td><code>C:\ProgramData\CANE-IT\AttendanceHub</code>: base de datos, respaldos, bitácoras y llaves. Solo SYSTEM y administradores pueden leer la base y las llaves.</td></tr></table>
+
+<h2>5. App móvil: dirección del servidor y activación con código QR</h2>
+<p>Los empleados <b>no configuran nada</b>. Cuando se les crea la cuenta móvil reciben un correo con un <b>código QR de un solo uso</b>. La app <b>CANE-IT Asistencia</b> (Android e iPhone) lee el código y queda ligada a este servidor y a ese empleado. El código vence a las 24 horas (se puede cambiar de 1 a 168).</p>
+<h3>5.1 Elegir cómo llegan los celulares al servidor</h3>
+<table><tr><th>Opción</th><th>Cuándo usarla</th><th>Qué se necesita</th></tr>
+<tr><td><b>Cloudflare Tunnel con dominio propio</b> (recomendada)</td><td>Empleados que checan con datos móviles, fuera de la red de la empresa.</td><td>Un dominio del cliente en Cloudflare (por ejemplo <code>asistencia.cliente.com</code>). <b>No se abren puertos</b> en el módem; el certificado es de confianza pública.</td></tr>
+<tr><td>IP pública o DDNS con puerto abierto (<b>no recomendado</b>)</td><td>Solo como último recurso, cuando no se puede usar Cloudflare.</td><td>Reenviar el puerto HTTPS (8443) del módem al servidor. La app fija el certificado propio de CANE-IT con su huella digital, que va dentro del código QR. <b>Riesgo:</b> el servidor queda expuesto directamente a internet (escaneos y ataques automáticos llegan al equipo). Si se usa, limita en el módem el reenvío solo al puerto 8443, mantén Windows actualizado y deja apagado «Permitir el panel desde internet».</td></tr>
+<tr><td>Solo red local (Wi-Fi de la empresa)</td><td>Todos checan conectados al Wi-Fi de la planta.</td><td>La IP fija del servidor, por ejemplo <code>https://192.168.1.20:8443</code>. También se fija el certificado.</td></tr></table>
+<h3>5.2 Conectar Cloudflare Tunnel (paso a paso)</h3>
+<ol>
+<li>Agrega el dominio del cliente a una cuenta de Cloudflare (plan gratuito) y cambia sus servidores DNS a los que indica Cloudflare.</li>
+<li>En Cloudflare entra a <b>Zero Trust → Networks → Tunnels → Create a tunnel</b>, tipo <b>Cloudflared</b>, y ponle un nombre (por ejemplo <code>cane-it-planta</code>).</li>
+<li>Copia el token de «Install and run a connector» y pégalo en <i>Servicios y configuración → HTTPS y acceso remoto → Cloudflare Tunnel</i>. CANE-IT descarga cloudflared, verifica la firma de Cloudflare e instala el servicio. Si el servidor no puede descargar de GitHub, baja <code>cloudflared-windows-amd64.exe</code> en otro equipo y súbelo desde la misma pantalla.</li>
+<li>En la pestaña <b>Public Hostname</b> del túnel crea <code>asistencia.cliente.com</code> con servicio <b>HTTP</b> y URL <code>localhost:8780</code>.</li>
+<li>En <i>HTTPS y acceso remoto → App móvil: dirección y activación</i> elige «Cloudflare Tunnel con dominio propio», escribe <code>https://asistencia.cliente.com</code>, toca <b>Probar dirección</b> y después <b>Guardar</b>. La prueba confirma que la dirección llega a <b>este</b> servidor.</li>
+<li><b>«Por internet, responder solo a la app»</b> viene activado. Desde internet solo contestan la app, la página de activación y la descarga de la app; el panel queda accesible únicamente desde la red local. Si de verdad necesitas el panel desde fuera, desmárcalo, activa también «Permitir el panel desde internet» y protégelo con una política de <b>Cloudflare Access</b>.</li>
+</ol>
+<div class="ok">El asistente de configuración también pide la dirección pública en el paso «Acceso remoto», para que quede lista desde la instalación.</div>
+<h3>5.3 Invitar a un empleado</h3>
+<ol>
+<li>En <b>Directorio BioStar X</b>, en la fila del empleado, toca <b>Crear cuenta</b>. La contraseña es opcional: con la app no se usa. Elige las geocercas y los tipos de checada, deja marcada «Enviar invitación a la app con código QR» y toca <b>Crear cuenta y guardar permisos</b>.</li>
+<li>CANE-IT envía el correo al email registrado en BioStar X. Si el empleado no tiene correo o el correo no está configurado (<i>Salud y respaldos → Alertas</i>), se muestra el código QR en pantalla para <b>imprimirlo</b> o enseñarlo.</li>
+<li>Para un teléfono nuevo, o si el código se perdió o venció, toca <b>Nuevo código QR</b>. El código anterior se cancela y, al activar el nuevo teléfono, el anterior deja de funcionar.</li>
+<li>La columna «Cuenta CANE-IT» muestra el estado: <i>Invitación pendiente</i>, <i>App en (modelo del teléfono)</i>, <i>Invitación vencida</i> o <i>Invitación cancelada</i>.</li>
+</ol>
+<h3>5.4 Lo que hace el empleado</h3>
+<ol>
+<li>Instala la app: desde el botón del correo (Android) o desde la tienda cuando la app esté publicada.</li>
+<li>Abre la app, toca <b>Escanear código QR</b> y apunta al código del correo (en la pantalla de una computadora o impreso). Es la forma recomendada. Si el correo está en el mismo celular, toca <b>Activar en este teléfono</b> en el correo, o elige <b>Usar una captura del correo</b>. En <b>iPhone</b>, «Activar en este teléfono» abre la app con la dirección ya escrita y el empleado escribe el código que muestra la página: por seguridad, en iPhone el código nunca viaja dentro del enlace.</li>
+<li>La app muestra «¿Eres tú?» con su nombre y la empresa. Toca <b>Sí, soy yo. Activar</b> y acepta el aviso de privacidad.</li>
+<li>Para checar toca el botón (Registrar entrada, Salida a comer, etc.). La app pide huella, rostro o PIN del teléfono, toma la ubicación en ese momento y muestra la confirmación. No rastrea la ubicación en segundo plano.</li>
+</ol>
+<h3>5.5 Checadas firmadas por el teléfono (app 1.1.0)</h3>
+<p>Al activarse, la app 1.1.0 crea una <b>llave dentro del chip de seguridad del teléfono</b> (Android Keystore/StrongBox o Secure Enclave del iPhone). Esa llave no se puede copiar ni sacar del teléfono, y el sistema solo deja usarla justo después de la huella, el rostro o el PIN. Cada checada va firmada con ella y el servidor <b>revisa la firma antes de procesarla</b>: una app modificada o alguien que copie la sesión no puede checar.</p>
+<ul><li>La opción <i>Servicios y configuración → HTTPS y acceso remoto → App móvil → «Pedir huella, rostro o PIN del teléfono al checar»</i> viene activada. Con ella, el servidor rechaza las checadas sin firma y los teléfonos con la app 1.0.0 reciben «Actualiza la app a la versión 1.1.0».</li>
+<li>Los teléfonos ya activados con 1.0.0 <b>no necesitan un código nuevo</b>: al actualizar a 1.1.0 la app crea su llave y la registra sola en el siguiente inicio.</li>
+<li>El teléfono debe tener bloqueo de pantalla (PIN, patrón, huella o rostro). Si no lo tiene, la app avisa y el intento queda en <i>Intentos rechazados</i> como «sin bloqueo de pantalla».</li>
+<li>Si el empleado cambia o restablece su teléfono, genera un <b>Nuevo código QR</b>: el teléfono nuevo crea otra llave y la anterior deja de valer.</li></ul>
+<div class="note"><b>Seguridad:</b> el código sirve una sola vez, en un solo teléfono, y solo se guarda cifrado (huella SHA-256). Diez intentos fallidos desde una misma dirección bloquean 15 minutos. Las sesiones del teléfono se renuevan solas y, si alguien copia la sesión a otro equipo, ambas se cierran. Si un empleado cambia de teléfono o lo pierde, genera un nuevo código: el teléfono anterior deja de funcionar al activar el nuevo.</div>
+
+<h2>6. Operación diaria desde el panel</h2>
+<ul>
+<li><b>Geocercas:</b> el radio va de 20 a 100 metros. En «Personal autorizado» escribe un nombre para buscar o abre la lista y marca varios empleados; si no marcas a nadie, pueden checar todos.</li>
+<li><b>Servicios:</b> estado, reinicio y certificado.</li>
+<li><b>Bitácoras:</b> en vivo, con filtro por nivel y búsqueda.</li>
+<li><b>Empresa y reglas:</b> identidad, zona horaria, reglas de checada y retención.</li>
+<li><b>Respaldos y alertas:</b> respaldo diario, restauración con un clic y alertas por correo o Teams/Slack.</li>
+<li><b>Privacidad:</b> «Mapas en línea» y «Búsqueda de direcciones» (OpenStreetMap) se pueden apagar; el panel funciona sin internet y el mapa muestra solo las geocercas.</li>
+<li><b>Actualizaciones:</b> sube el instalador nuevo. Se respalda la base, se instala en segundo plano y, si la versión nueva no responde en 2 minutos, vuelve sola a la anterior.</li>
+</ul>
+
+<h3>Foto de evidencia (selfie) en las checadas</h3>
+<p>Desde 0.9.3 la app <b>CANE-IT Asistencia 1.2.0</b> puede tomar una foto del empleado con la <b>cámara frontal</b> al momento de checar. Se configura en <i>Servicios y configuración → Empresa y reglas → Reglas de checada</i>:</p>
+<ul><li><b>Foto de evidencia (selfie) al checar:</b> «Desactivada» (de fábrica), «Opcional» (la app la toma, pero si el empleado no puede, la checada se acepta sin foto) u «Obligatoria» (sin foto no se acepta la checada; los teléfonos con la app 1.1.0 reciben el aviso de actualizar y el navegador ya no puede checar).</li>
+<li><b>Días que se guardan las fotos de evidencia:</b> 90 de fábrica. Al cumplirse se borran solas cada noche; la checada queda con la marca «Eliminada». Con 0 no se borran.</li></ul>
+<p>Cómo funciona:</p>
+<ul><li>La foto se toma en vivo dentro de la app; no hay galería ni cámara trasera. Se reduce a 480 píxeles de ancho (40 a 80 KB) y sin metadatos.</li>
+<li>La huella SHA-256 de la foto va dentro de la firma que el teléfono hace con su llave después de la huella, el rostro o el PIN. Si alguien cambiara la foto, la firma dejaría de valer y el Hub la rechaza.</li>
+<li>El Hub la guarda <b>cifrada</b> (AES-256-GCM) en <code>C:\ProgramData\CANE-IT\AttendanceHub\evidence</code>. La llave está en <code>security\evidence.key</code> y viaja en el respaldo completo.</li>
+<li>Se ve en <i>Checadas</i> (columna «Foto» → «Ver foto») y en <i>Alertas de checada</i>. Solo la abren los roles con el permiso «Checadas → Ver foto de evidencia» (Administrador y Recursos Humanos de fábrica). Cada consulta queda en la bitácora de seguridad.</li>
+<li><b>BioStar X no recibe la foto.</b> Su API de importación de eventos solo acepta usuario, fecha, tipo de evento y clave T&amp;A, y su registro de imágenes es solo para sus terminales con cámara. La checada sigue llegando a BioStar X igual que antes.</li></ul>
+<div class="warn"><b>Antes de activarla:</b> el aviso de privacidad debe mencionar la fotografía. La plantilla de CANE-IT la agrega sola y los empleados la aceptan de nuevo antes de su siguiente checada. Si tu empresa usa un aviso propio, el panel avisa que falta mencionarla: agrégala y guarda el aviso. <b>Respaldo:</b> las fotos no viajan en el respaldo diario (500 empleados ≈ 100 MB al día); copia la carpeta <code>evidence</code> con el respaldo de archivos del servidor. Ya está cifrada.</div>
+
+<h3>Respaldo completo y cambio de servidor</h3>
+<p>La «Copia de la base» guarda solo los datos. El <b>respaldo completo</b> (<code>.caneitbk</code>) guarda también las llaves de cifrado, el certificado, la configuración y el logotipo, cifrado con una contraseña que tú eliges (mínimo 12 caracteres). Sin esas llaves no se pueden leer las contraseñas guardadas ni los datos cifrados, por eso es el que sirve para cambiar de servidor.</p>
+<ul><li><b>Automático:</b> en <i>Servicios y configuración → Respaldos y alertas</i> escribe la «Contraseña de respaldos completos» y, si quieres, una «Carpeta de copia fuera del servidor» (USB, NAS o carpeta compartida). Se genera uno cada día y se conservan los 3 más recientes. <b>Desde 0.9.2 la contraseña es obligatoria:</b> si una instalación actualizada no la tiene, el panel la pide al entrar con un administrador, y «Respaldar ahora» solo crea respaldos cifrados. Ya no quedan copias sin cifrar en el servidor.</li>
+<li><b>Manual:</b> panel → Respaldos → «Respaldo completo…», y «Descargar».</li>
+<li><b>Restaurar en un servidor nuevo:</b> instala CANE-IT, abre el asistente y elige «Restaurar un respaldo completo». También desde el Administrador de servicios → «Restaurar un respaldo completo» → «Restaurar…». El servicio se detiene, se aplica y vuelve a iniciar. Lo que había queda en <code>data\restore\anterior-…</code>.</li></ul>
+<div class="warn"><b>Guarda la contraseña del respaldo fuera del servidor.</b> Sin ella el respaldo no se puede abrir; CANE-IT no puede recuperarla.</div>
+
+<h3>Administrador de servicios CANE-IT</h3>
+<p>Acceso directo en el escritorio y en el menú Inicio (también desde el icono junto al reloj). Pide permisos de administrador y abre una ventana propia donde puedes:</p>
+<ul><li>Ver el estado de CANE-IT, Cloudflare Tunnel y los servicios relacionados (BioStar X, PostgreSQL…).</li>
+<li>Iniciar, detener, reiniciar y cambiar el tipo de inicio (automático, manual o deshabilitado).</li>
+<li>Instalar o desinstalar los servicios de CANE-IT (por ejemplo, reinstalar el servicio principal si se borró).</li>
+<li>Ver la bitácora en vivo y abrir las carpetas de datos y bitácoras.</li></ul>
+<p>Desde el panel web se hace lo mismo, salvo detener o desinstalar el servicio principal, porque el panel corre dentro de él.</p>
+
+<h2>7. Actualizar, reparar o desinstalar</h2>
+<p>Ejecuta el instalador de CANE-IT. Si ya está instalado, «Instalar» aparece deshabilitado y puedes elegir:</p>
+<ul><li><b>Actualizar</b>: cuando el instalador es de otra versión. Respalda la base de datos y regresa sola a la versión anterior si la nueva no responde.</li>
+<li><b>Reparar</b>: vuelve a copiar el programa y a registrar el servicio, el firewall y los accesos directos, sin tocar tus datos.</li>
+<li><b>Desinstalar</b>: igual que desde Configuración de Windows (ver abajo).</li></ul>
+<h3>Desinstalar</h3>
+<p>Desde <b>Configuración de Windows → Aplicaciones → CANE-IT Attendance Hub → Desinstalar</b>. Se pregunta si conservar los datos. Con «Sí» puedes reinstalar después sin perder checadas, licencias ni configuración.</p>
+
+<h2>8. Usuarios, roles y seguridad</h2>
+<p><b>Administrador:</b> la verificación en dos pasos se activa en el asistente (paso 2). Para cualquier otra cuenta de administrador, el primer inicio de sesión pide activar la <b>verificación en dos pasos</b>. Instala Google Authenticator o Microsoft Authenticator en tu teléfono, escanea el código QR y escribe el código de 6 dígitos. Guarda los <b>10 códigos de recuperación</b> (botón «Descargar .txt»): sirven si pierdes el teléfono y cada uno funciona una sola vez.</p>
+<p><b>Mismas reglas para todos:</b> al crear usuarios del panel o cuentas de la app, y al cambiar contraseñas, se rechazan los usuarios y contraseñas predecibles descritos en la sección 3. Si una instalación anterior usa «admin», el panel muestra un aviso y «Mi cuenta → Nombre de usuario» permite cambiarlo.</p>
+<p><b>Usuarios y roles</b> (menú del panel):</p>
+<ul><li><b>Usuarios</b>: crea cuentas para supervisores, Recursos Humanos, auditores o cualquier rol. Se genera una contraseña temporal que la persona cambia al entrar. Desde «Más…» puedes restablecer contraseña o dos pasos, cerrar sesiones o desbloquear.</li>
+<li><b>Roles</b>: incluye Administrador (fijo), Supervisor, Recursos Humanos y Consulta / Auditor. Crea <b>roles personalizados</b> marcando qué puede ver, crear, editar, eliminar, exportar o aprobar en cada módulo, y si ve a todo el personal o solo a los departamentos o grupos asignados a cada usuario. «Duplicar» copia un rol como punto de partida.</li>
+<li><b>Solicitudes</b>: cuando alguien pide desde la pantalla de inicio que le cambien la contraseña. Confirma con la persona antes de aprobar.</li>
+<li><b>Políticas de acceso</b>: intentos antes de bloquear (5), minutos de bloqueo (15), vigencia del enlace por correo (30 min) y la dirección del panel para los enlaces.</li></ul>
+<p><b>¿Olvidaste tu contraseña?</b> (en la pantalla de inicio):</p>
+<ul><li><b>Con mi app de verificación</b>: usuario + código de la app (o de recuperación) + contraseña nueva. Así se recupera el administrador.</li>
+<li><b>Por correo</b>: llega un enlace de un solo uso. Requiere el correo configurado en <i>Servicios y configuración → Respaldos y alertas</i> y un correo registrado en la cuenta («Mi cuenta», clic en tu nombre arriba a la derecha).</li>
+<li><b>Pedirlo a un administrador</b>: aparece en «Solicitudes».</li></ul>
+<div class="warn"><b>Último recurso, en el servidor:</b> si nadie puede entrar al panel, abre el <b>Administrador de servicios CANE-IT</b> (pide permiso de administrador de Windows) → «Restablecer contraseña o dos pasos». Genera una contraseña temporal y, si lo eliges, quita la verificación en dos pasos.</div>
+<p><b>Administración delegada:</b> un usuario que administra usuarios y roles solo asigna los departamentos y grupos que él mismo ve. Solo un administrador crea o asigna roles con «Todo el personal». Nadie puede restablecer la contraseña de una cuenta con más alcance o permisos que la suya.</p>
+<p><b>App móvil:</b> al cambiar la contraseña de la app de un empleado, suspender su acceso o desactivarlo (en CANE-IT o en BioStar X), su teléfono se desconecta de inmediato.</p>
+<p><b>Confirmación de acciones sensibles:</b> crear o cambiar usuarios y roles, restablecer contraseñas, cambiar la licencia, el certificado, el túnel, la conexión con BioStar X o la configuración, descargar o restaurar respaldos y actualizar piden otra vez tu contraseña (y tu código de dos pasos). La confirmación vale 5 minutos.</p>
+<p><b>Desde internet:</b> el panel solo responde en la red local. Una dirección pública que llegue directo al puerto 8443 recibe «No disponible desde internet» salvo que se active «Permitir el panel desde internet». El restablecimiento con la app de verificación y la actualización del programa solo funcionan desde el propio servidor. Los intentos fallidos bloquean la combinación de usuario y equipo (IP), así que un ataque desde otra dirección no deja fuera al usuario legítimo.</p>
+<p><b>Base de datos y disco:</b> la base vive en <code>C:\ProgramData\CANE-IT\AttendanceHub</code> y solo SYSTEM y administradores pueden leerla; las contraseñas de BioStar X, SMTP y túnel van cifradas. Activa <b>BitLocker</b> en el disco del servidor: si alguien se lleva el equipo o el disco, no podrá leer los datos. <i>Salud y respaldos</i> avisa si BitLocker no está activo o si el respaldo cifrado fuera del servidor no se ha hecho.</p>
+<p>Todo queda en la <b>Bitácora de seguridad</b>: inicios de sesión correctos y fallidos, bloqueos, cambios de contraseña y de dos pasos, solicitudes, restablecimientos y cambios de usuarios y roles (antes y después), con fecha, hora y equipo (IP). Se puede filtrar y exportar a CSV.</p>
+
+<h2>9. Licencia</h2>
+<p>La licencia de CANE-IT es <b>vitalicia</b> y es un <b>archivo</b> firmado por CANE-IT. No se valida por internet: el servidor puede trabajar siempre sin conexión. Se vende en bloques de 20 empleados con checada móvil.</p>
+<table><tr><th>Concepto</th><th>Detalle</th></tr>
+<tr><td>Identificador del equipo</td><td>Tiene la forma <code>CANE-XXXX-XXXX-XXXX-XXXX</code> y se calcula de la tarjeta madre de este servidor (más tarjetas de red y procesador como apoyo). No se guarda en ningún lado: si desinstalas y vuelves a instalar en el mismo equipo, es el mismo. Un respaldo restaurado en otro equipo tendrá el identificador de ese otro equipo.</td></tr>
+<tr><td>Pedir licencia</td><td><i>Licencia y teléfonos → Solicitar a CANE-IT → Licencia nueva</i> (o <b>Más bloques de empleados</b>). Copia el código o descárgalo en .txt y envíalo por correo o WhatsApp. El código no contiene números de serie ni ubicaciones.</td></tr>
+<tr><td>Instalar licencia</td><td>CANE-IT te devuelve un archivo <code>.caneitlic</code>. Ábrelo en <i>Instalar licencia</i> o pega su texto. Solo se instala en el equipo para el que se emitió.</td></tr>
+<tr><td>Cambiar de servidor</td><td>1) En el equipo anterior, si todavía funciona: <b>Liberar licencia de este equipo…</b>; se descarga un código de baja. 2) En el equipo nuevo: <b>Recuperar o trasladar licencia</b>, sube el archivo de licencia anterior (o escribe su número) y el código de baja. 3) Envía el código a CANE-IT, que reemite la licencia para el equipo nuevo.</td></tr>
+<tr><td>Cambio de tarjeta madre</td><td>Es otro equipo para la licencia: usa <b>Recuperar o trasladar licencia</b> igual que en un cambio de servidor.</td></tr></table>
+
+<h2>10. Alcance del sistema y pruebas de aceptación</h2>
+<table><tr><th>Tema</th><th>Qué hace CANE-IT</th></tr>
+<tr><td>Motor de asistencia</td><td>CANE-IT es el motor de asistencia de las checadas móviles: valida, guarda y reporta. Las checadas se copian a BioStar X como eventos de un dispositivo virtual. «Verificado» significa que el evento <b>aparece en el registro de eventos de BioStar X con su identificador</b>; no significa que el módulo Time &amp; Attendance nativo de BioStar X lo calcule (los dispositivos virtuales no se pueden elegir ahí).</td></tr>
+<tr><td>Verificación de eventos</td><td>Solo se marca como sincronizada una checada cuyo evento en BioStar X tiene identificador propio y no confirma otra checada. Si BioStar X devuelve el evento sin identificador o varios eventos parecidos, queda en <b>Revisión manual</b> en la Cola de eventos.</td></tr>
+<tr><td>GPS</td><td>La ubicación la reporta el teléfono, por lo que es una <b>señal de riesgo, no una prueba absoluta de presencia</b>. CANE-IT rechaza ubicaciones simuladas declaradas y precisión insuficiente, y marca en «Alertas de checada»: precisión sospechosa, coordenadas idénticas, ubicación sin verificar, desplazamiento imposible y cambio de dispositivo. Para sitios que exijan más control, combina la checada con supervisión o con el lector biométrico de BioStar X.</td></tr>
+<tr><td>Directorio</td><td>BioStar X es la fuente maestra. Si una sincronización fuera a dar de baja a más del 20 % del personal activo (o más de 5 personas), CANE-IT no aplica las bajas y muestra un aviso en Directorio BioStar X para revisarlas y confirmarlas.</td></tr>
+<tr><td>Turnos</td><td>Los reportes agrupan por día calendario. Los turnos que cruzan la medianoche se agregarán en la Etapa 2 (turnos e incidencias).</td></tr>
+<tr><td>Base de datos</td><td>SQLite (incluida) para instalaciones pequeñas. <b>PostgreSQL</b> desde 300 empleados, con varias sucursales o con reportes frecuentes.</td></tr>
+<tr><td>Servicios externos</td><td>La base de datos y la operación son locales. Solo salen datos a terceros si los activas: mapas y búsqueda de direcciones (OpenStreetMap) y acceso remoto (Cloudflare Tunnel). El aviso de privacidad los menciona solo cuando están activos. Las bitácoras ocultan contraseñas, tokens y cookies.</td></tr></table>
+<p><b>Pruebas de aceptación recomendadas antes de operar</b> (en el servidor del cliente, con BioStar X real):</p>
+<ol>
+<li>Sincroniza el directorio y compara el total de empleados con BioStar X (grupo configurado).</li>
+<li>Haz checadas de prueba y confirma en la Cola de eventos que pasan a «Verificado» con su identificador, y que aparecen en el registro de eventos de BioStar X.</li>
+<li>Detén BioStar X durante unas checadas: deben quedar guardadas y enviarse solas al volver.</li>
+<li>Dos checadas del mismo empleado muy seguidas: cada una debe quedar ligada a un evento distinto.</li>
+<li>Prueba fuera de la geocerca, con GPS impreciso y con ubicación simulada: deben rechazarse o marcarse como alerta.</li>
+<li>Con un supervisor, intenta ver personal fuera de sus departamentos: no debe poder.</li>
+<li>Crea un respaldo completo y restáuralo en otro equipo Windows: base, llaves, certificado y configuración deben quedar iguales (la licencia se recupera con «Recuperar o trasladar licencia»).</li>
+<li>Revisa tiempos de respuesta de reportes con tu número real de empleados.</li>
+</ol>
+
+<h2>11. Solución de problemas</h2>
+<h3>Conexión con BioStar X</h3>
+<table><tr><th>Mensaje</th><th>Qué hacer</th></tr>
+<tr><td>El certificado de BioStar X no es de confianza</td><td>Normal con el certificado de fábrica. Pulsa «Ver certificado», revisa el nombre y la vigencia y pulsa «Confiar en este certificado». Para confirmar la huella, abre BioStar X en el navegador, haz clic en el candado → certificado y compara la huella SHA-256. CANE-IT aceptará solo ese certificado; si BioStar X lo renueva, vuelve a aprobarlo.</td></tr>
+<tr><td>Nadie responde en …</td><td>El puerto no es el de BioStar X o sus servicios están detenidos. Usa el «Public Access Port (Unified Gateway)» (normalmente 443), no el «Core Web Service» (5002).</td></tr>
+<tr><td>En esa dirección no está la API de BioStar X</td><td>Quita <code>/api</code> o rutas de la dirección y usa el puerto del gateway.</td></tr>
+<tr><td>Responde un servicio sin HTTPS</td><td>Ese puerto no es HTTPS: revisa el número de puerto.</td></tr>
+<tr><td>No aceptó el usuario o la contraseña</td><td>Comprueba que entras con esa cuenta en BioStar X desde el navegador y que no esté bloqueada.</td></tr>
+<tr><td>No tiene permiso para esta consulta</td><td>Da a la cuenta de servicio permiso para consultar usuarios y eventos en BioStar X.</td></tr></table>
+<p>CANE-IT usa los puertos 8443 (panel) y 8780 (interno). Con la instalación estándar de BioStar X no hay conflicto.</p>
+<table><tr><th>Síntoma</th><th>Qué revisar</th></tr>
+<tr><td>El panel no abre</td><td>Icono de bandeja en rojo: revisa <code>C:\ProgramData\CANE-IT\AttendanceHub\logs\service.log</code>. Lo más común es que el puerto esté ocupado por otro programa.</td></tr>
+<tr><td>El servicio o el Administrador no inician</td><td>Abre <b>Inicio → CANE-IT → Diagnóstico de CANE-IT</b> (acepta el permiso de administrador). En unos segundos deja en tu escritorio <code>CANE-IT-diagnostico-AAAAMMDD-HHMM.zip</code> con bitácoras, estado de servicios, eventos de Windows y detecciones del antivirus. Envíalo a soporte. También revisa <i>Seguridad de Windows → Protección contra virus y amenazas → Historial de protección</i> por si bloqueó algún archivo de CANE-IT.</td></tr>
+<tr><td>El servicio tarda en iniciar</td><td>En condiciones normales queda listo en menos de 15 segundos. El tiempo del último arranque aparece en el <b>Administrador de servicios</b> («Último arranque»). Si es mayor, abre <b>Bitácora → Abrir carpeta</b> y envía a soporte <code>service.log</code> y <code>caneit-app.jsonl</code>; ahí queda el desglose de cada fase.</td></tr>
+<tr><td>«La cuenta está bloqueada»</td><td>Hubo 5 intentos fallidos: espera 15 minutos o pide a un administrador que la desbloquee en Usuarios y roles → Más… → Desbloquear.</td></tr>
+<tr><td>El código de dos pasos no funciona</td><td>La hora del teléfono debe estar en automático. Cada código sirve una sola vez: si acabas de usarlo, espera el siguiente.</td></tr>
+<tr><td>Celulares en Wi-Fi no llegan</td><td>Que la red de Windows esté como «Privada» o de dominio; en redes «Públicas» el firewall no abre el puerto.</td></tr>
+<tr><td>BioStar X no conecta</td><td>Prueba la dirección en el navegador del servidor. Si BioStar X usa su certificado de fábrica, usa «Ver certificado» y «Confiar en este certificado» en Integración BioStar X.</td></tr>
+<tr><td>Licencia «De otro equipo»</td><td>Se cambió la tarjeta madre o se restauró un respaldo en otro servidor. Usa «Recuperar o trasladar licencia» (sección 9).</td></tr></table>
+<div class="ok">Soporte CANE-IT: comparte el archivo de bitácora (botón «Descargar» en Bitácoras) y el identificador de instalación.</div>
+</body></html>

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emisor de licencias CANE-IT</title>
+<style>
+:root{--ink:#17233a;--muted:#66758c;--line:#e2e8f0;--bg:#f4f6fa;--card:#fff;--brand:#2563eb;--brand-ink:#fff;--ok:#0d6b4b;--ok-bg:#e8f7f0;--warn:#8a5a00;--warn-bg:#fff6e5;--bad:#9b2433;--bad-bg:#fdecee;--side:#0f1b2d}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 "Segoe UI",Inter,system-ui,-apple-system,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--side);color:#fff;padding:18px 28px;display:flex;align-items:center;gap:14px}
+.mark{width:38px;height:38px;border-radius:10px;background:var(--brand);display:grid;place-items:center;font-weight:800}
+header h1{margin:0;font-size:17px;letter-spacing:.2px}header p{margin:0;color:#a9b6cc;font-size:12px}
+header .key-state{margin-left:auto;font-size:12px;color:#cfd8e6}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 60px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card h2{margin:0 0 4px;font-size:15px}.card>p.lead{margin:0 0 14px;color:var(--muted);font-size:13px}
+.step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e6eefc;color:var(--brand);font-size:12px;font-weight:700;margin-right:8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.full{grid-column:1/-1}
+label{display:block;font-size:12px;font-weight:600;color:#334155;margin-bottom:4px}
+input,textarea,select{width:100%;font:inherit;padding:9px 11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:var(--ink)}
+textarea{min-height:92px;font-family:Consolas,"Cascadia Mono",monospace;font-size:12px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid #bfd3fb;border-color:var(--brand)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+button,.btn{font:inherit;font-weight:600;border-radius:9px;padding:9px 15px;border:1px solid transparent;cursor:pointer;background:var(--brand);color:var(--brand-ink)}
+button.secondary,.btn.secondary{background:#eef2f8;color:#1e293b;border-color:#e2e8f0}button.danger{background:#fdecee;color:var(--bad)}
+button:disabled{opacity:.55;cursor:not-allowed}
+.note{padding:11px 14px;border-radius:10px;font-size:13px;margin-top:12px}.note.ok{background:var(--ok-bg);color:var(--ok)}.note.warn{background:var(--warn-bg);color:var(--warn)}.note.bad{background:var(--bad-bg);color:var(--bad)}.note.info{background:#eef4ff;color:#1e3a8a}
+.hidden{display:none!important}
+code,.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:12px;overflow-wrap:anywhere}
+.pub{display:flex;gap:10px;align-items:center;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:10px 12px}
+dl.kv{display:grid;grid-template-columns:200px 1fr;gap:6px 14px;margin:12px 0 0;font-size:13px}dl.kv dt{color:var(--muted)}dl.kv dd{margin:0;overflow-wrap:anywhere}
+.badge{display:inline-block;padding:2px 8px;border-radius:30px;font-size:11px;font-weight:700}.badge.green{background:var(--ok-bg);color:var(--ok)}.badge.amber{background:var(--warn-bg);color:var(--warn)}.badge.red{background:var(--bad-bg);color:var(--bad)}.badge.blue{background:#e6eefc;color:var(--brand)}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:#7b8aa1;padding:9px 10px;border-bottom:1px solid var(--line);background:#fafbfd}td{padding:9px 10px;border-bottom:1px solid #f0f2f6;vertical-align:top}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
+.muted{color:var(--muted)}.small{font-size:12px}
+.two{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}
+@media (max-width:860px){.two,.grid{grid-template-columns:1fr}dl.kv{grid-template-columns:1fr}header{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header><div class="mark">CI</div><div><h1>Emisor de licencias CANE-IT</h1><p>Attendance Hub · licencias vitalicias por archivo · funciona sin internet</p></div><div class="key-state" id="key-state">Llave no abierta</div></header>
+<main>
+  <div id="unsupported" class="note bad hidden">Este navegador no permite firmas Ed25519. Abre este archivo con Microsoft Edge o Google Chrome actualizados.</div>
+
+  <section class="card" id="key-card">
+    <h2><span class="step">1</span>Llave del proveedor</h2>
+    <p class="lead">La llave privada firma las licencias; solo tú debes tenerla. Se guarda en un archivo cifrado con tu contraseña. La llave pública va dentro del instalador de CANE-IT para que cada servidor verifique las licencias.</p>
+    <div class="two">
+      <div>
+        <label for="key-file">Abrir mi llave (.caneitkey)</label><input type="file" id="key-file" accept=".caneitkey,application/json">
+        <div class="grid" style="margin-top:10px"><div class="full"><label for="key-pass">Contraseña de la llave</label><input type="password" id="key-pass" autocomplete="current-password"></div></div>
+        <div class="actions"><button id="key-open">Abrir llave</button></div>
+      </div>
+      <div>
+        <label>¿Primera vez? Crear una llave nueva</label>
+        <div class="grid"><div><input type="password" id="new-pass" placeholder="Contraseña (mínimo 12)" autocomplete="new-password"></div><div><input type="password" id="new-pass2" placeholder="Confirmar contraseña" autocomplete="new-password"></div></div>
+        <div class="actions"><button class="secondary" id="key-create">Crear y descargar llave</button></div>
+        <p class="small muted">Guarda el archivo .caneitkey y su contraseña en dos lugares seguros (por ejemplo, una USB en caja fuerte y un gestor de contraseñas). Si los pierdes no podrás emitir licencias para los instaladores con esa llave.</p>
+      </div>
+    </div>
+    <div id="key-result"></div>
+  </section>
+
+  <section class="card" id="issue-card">
+    <h2><span class="step">2</span>Emitir licencia</h2>
+    <p class="lead">Pega el código de solicitud que genera el cliente en CANE-IT (Licencia y teléfonos → «Código de solicitud») o abre su archivo .txt.</p>
+    <div class="grid"><div class="full"><label for="req-text">Código de solicitud (CANEIT-REQ-1…)</label><textarea id="req-text" spellcheck="false"></textarea></div>
+      <div><input type="file" id="req-file" accept=".txt,text/plain"></div><div class="actions" style="margin-top:0"><button class="secondary" id="req-read">Leer solicitud</button></div></div>
+    <div id="req-result"></div>
+    <form id="issue-form" class="hidden" style="margin-top:16px">
+      <div class="grid">
+        <div><label for="f-customer">Cliente (razón social)</label><input id="f-customer" required maxlength="120"></div>
+        <div><label for="f-license">Número de licencia</label><input id="f-license" required maxlength="40" pattern="[A-Za-z0-9-]{4,40}"></div>
+        <div><label for="f-blocks">Bloques de 20 empleados</label><input id="f-blocks" type="number" min="1" max="100" required></div>
+        <div><label for="f-seq">Versión del archivo</label><input id="f-seq" type="number" min="1" required><span class="small muted">Sube en 1 cada vez que reemites la misma licencia (más bloques o traslado).</span></div>
+        <div class="full"><label for="f-notes">Notas internas (no van en la licencia)</label><input id="f-notes" maxlength="200" placeholder="Factura, contacto, motivo del traslado…"></div>
+      </div>
+      <div id="issue-warnings"></div>
+      <div class="actions"><button type="submit" id="issue-btn">Firmar y descargar licencia</button><span class="small muted" id="issue-hint"></span></div>
+    </form>
+    <div id="issue-result"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">3</span>Registro de licencias</h2>
+    <p class="lead">Todo lo que emites queda aquí, con el equipo al que se ató y los equipos revocados por traslado. Se guarda en este navegador: <b>exporta el registro</b> con frecuencia y guárdalo junto a tu llave.</p>
+    <div class="actions" style="margin-top:0"><button class="secondary" id="reg-export">Exportar registro (.json)</button><button class="secondary" id="reg-csv">Exportar a Excel (.csv)</button><label class="btn secondary" style="margin:0">Importar registro<input type="file" id="reg-import" accept=".json" class="hidden"></label><input id="reg-search" placeholder="Buscar cliente, licencia o equipo" style="max-width:280px;margin-left:auto"></div>
+    <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Licencia</th><th>Cliente</th><th>Bloques</th><th>Equipo actual</th><th>Equipos revocados</th><th>Emitida</th><th>Notas</th></tr></thead><tbody id="reg-body"></tbody></table></div>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const SEATS = 20, LIC = 'CANEIT-LIC-2', REQ = 'CANEIT-REQ-1', BAJA = 'CANEIT-BAJA-1', REG = 'caneit-emisor-registro-v1';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const b64url = bytes => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64url = s => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4));
+  const hex = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const download = (name, text, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  const note = (el, kind, html) => { el.innerHTML = `<div class="note ${kind}">${html}</div>`; };
+  const fmtDate = iso => iso ? new Date(iso).toLocaleString('es-MX', {dateStyle: 'medium', timeStyle: 'short'}) : '';
+  let signingKey = null, publicB64 = '', request = null;
+
+  // ---------------------------------------------------------------- support
+  (async () => {
+    try { await crypto.subtle.generateKey({name: 'Ed25519'}, false, ['sign', 'verify']); }
+    catch { $('unsupported').classList.remove('hidden'); document.querySelectorAll('button').forEach(b => b.disabled = true); }
+  })();
+
+  // ---------------------------------------------------------------- key file
+  async function wrapKey(password, salt) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+  }
+  function keyReady(pub, label) {
+    publicB64 = pub;
+    $('key-state').innerHTML = `Llave abierta · <span class="mono">${esc(pub.slice(0, 12))}…</span>`;
+    $('key-result').innerHTML = `<div class="note ok">${esc(label)}</div>
+      <div style="margin-top:12px"><label>Llave pública (va dentro del instalador de CANE-IT)</label><div class="pub"><code id="pub-text">${esc(pub)}</code><button class="secondary" id="pub-copy" type="button">Copiar</button></div></div>`;
+    $('pub-copy').addEventListener('click', () => navigator.clipboard.writeText(pub).then(() => { $('pub-copy').textContent = 'Copiada'; }));
+    refreshIssue();
+  }
+  $('key-create').addEventListener('click', async () => {
+    const p1 = $('new-pass').value, p2 = $('new-pass2').value;
+    if (p1.length < 12) return note($('key-result'), 'bad', 'La contraseña debe tener al menos 12 caracteres.');
+    if (p1 !== p2) return note($('key-result'), 'bad', 'Las contraseñas no coinciden.');
+    if (signingKey && !confirm('Ya hay una llave abierta. Una llave nueva NO sirve para los instaladores que llevan la llave anterior. ¿Crear otra?')) return;
+    const pair = await crypto.subtle.generateKey({name: 'Ed25519'}, true, ['sign', 'verify']);
+    const pkcs8 = await crypto.subtle.exportKey('pkcs8', pair.privateKey);
+    const pub = b64(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const sealed = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await wrapKey(p1, salt), pkcs8);
+    const file = {format: 'caneit-vendor-key', v: 1, created_at: new Date().toISOString(), public_key: pub,
+                  kdf: {name: 'PBKDF2-SHA256', iterations: 600000, salt: b64(salt)}, iv: b64(iv), private_key_encrypted: b64(sealed)};
+    download(`caneit-llave-proveedor-${pub.slice(0, 8).replace(/[^A-Za-z0-9]/g, '')}.caneitkey`, JSON.stringify(file, null, 2), 'application/json');
+    signingKey = await crypto.subtle.importKey('pkcs8', pkcs8, {name: 'Ed25519'}, false, ['sign']);
+    $('new-pass').value = $('new-pass2').value = '';
+    keyReady(pub, 'Llave creada y descargada. Guarda el archivo y la contraseña en dos lugares seguros. Envía la llave pública para generar los instaladores que la reconocen.');
+  });
+  $('key-open').addEventListener('click', async () => {
+    const f = $('key-file').files[0];
+    if (!f) return note($('key-result'), 'bad', 'Elige tu archivo .caneitkey.');
+    try {
+      const file = JSON.parse(await f.text());
+      if (file.format !== 'caneit-vendor-key') throw new Error('No es un archivo de llave de CANE-IT.');
+      const aes = await wrapKey($('key-pass').value, unb64(file.kdf.salt));
+      let pkcs8;
+      try { pkcs8 = await crypto.subtle.decrypt({name: 'AES-GCM', iv: unb64(file.iv)}, aes, unb64(file.private_key_encrypted)); }
+      catch { throw new Error('Contraseña incorrecta o archivo dañado.'); }
+      signingKey = await crypto.subtle.importKey('pkcs8', pkcs8, {name: 'Ed25519'}, false, ['sign']);
+      $('key-pass').value = '';
+      keyReady(file.public_key, 'Llave abierta. Puedes emitir licencias.');
+    } catch (err) { note($('key-result'), 'bad', esc(err.message)); }
+  });
+
+  // ---------------------------------------------------------------- registry
+  const registry = () => { try { return JSON.parse(localStorage.getItem(REG) || '[]'); } catch { return []; } };
+  const saveRegistry = rows => { try { localStorage.setItem(REG, JSON.stringify(rows)); } catch {} renderRegistry(); };
+  function renderRegistry() {
+    const q = ($('reg-search').value || '').toLowerCase();
+    const rows = registry().filter(r => !q || JSON.stringify(r).toLowerCase().includes(q)).sort((a, b) => (b.issued_at || '').localeCompare(a.issued_at || ''));
+    $('reg-body').innerHTML = rows.map(r => `<tr><td><b>${esc(r.license_id)}</b><div class="small muted">versión ${esc(r.sequence)}</div></td><td>${esc(r.customer)}</td>
+      <td>${esc(r.blocks)} <span class="muted small">(${esc(r.blocks * SEATS)} empl.)</span></td><td class="mono">${esc(r.installation_id)}</td>
+      <td>${(r.revoked || []).map(x => `<div class="mono">${esc(x.installation_id)} <span class="badge ${x.release ? 'green' : 'amber'}">${x.release ? 'con baja' : 'sin baja'}</span></div>`).join('') || '<span class="muted">—</span>'}</td>
+      <td class="small">${esc(fmtDate(r.issued_at))}</td><td class="small">${esc(r.notes || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="muted" style="text-align:center;padding:22px">Aún no has emitido licencias en este equipo.</td></tr>';
+  }
+  $('reg-search').addEventListener('input', renderRegistry);
+  $('reg-export').addEventListener('click', () => download(`registro-licencias-caneit-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(registry(), null, 2), 'application/json'));
+  $('reg-csv').addEventListener('click', () => {
+    const cols = ['license_id', 'sequence', 'customer', 'blocks', 'installation_id', 'issued_at', 'revoked', 'notes'];
+    const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [cols.join(',')].concat(registry().map(r => cols.map(c => cell(c === 'revoked' ? (r.revoked || []).map(x => x.installation_id).join(' ') : r[c])).join(',')));
+    download(`registro-licencias-caneit-${new Date().toISOString().slice(0, 10)}.csv`, '﻿' + lines.join('\r\n'), 'text/csv');
+  });
+  $('reg-import').addEventListener('change', async e => {
+    try {
+      const rows = JSON.parse(await e.target.files[0].text());
+      if (!Array.isArray(rows)) throw new Error();
+      const merged = new Map(registry().map(r => [r.license_id, r]));
+      rows.forEach(r => { const cur = merged.get(r.license_id); if (!cur || (r.sequence || 0) >= (cur.sequence || 0)) merged.set(r.license_id, r); });
+      saveRegistry([...merged.values()]);
+    } catch { alert('El archivo no es un registro de licencias de CANE-IT.'); }
+    e.target.value = '';
+  });
+
+  // ---------------------------------------------------------------- request
+  async function decodeCode(prefix, text) {
+    const parts = text.replace(/\s+/g, '').split('.');
+    if (parts.length !== 3 || parts[0] !== prefix) throw new Error('El código no tiene el formato esperado. Pídelo completo al cliente.');
+    if ((await hex(`${parts[0]}.${parts[1]}`)).slice(0, 8).toUpperCase() !== parts[2].toUpperCase()) throw new Error('El código está incompleto o tiene un error de copiado.');
+    return JSON.parse(dec.decode(unb64url(parts[1])));
+  }
+  $('req-file').addEventListener('change', async e => { const f = e.target.files[0]; if (f) { $('req-text').value = (await f.text()).trim(); $('req-read').click(); } });
+  const REASONS = {alta: ['Licencia nueva', 'blue'], bloques: ['Más bloques', 'blue'], recuperar: ['Recuperar o trasladar', 'amber']};
+  $('req-read').addEventListener('click', async () => {
+    $('issue-result').innerHTML = '';
+    try { request = await decodeCode(REQ, $('req-text').value); }
+    catch (err) { request = null; $('issue-form').classList.add('hidden'); return note($('req-result'), 'bad', esc(err.message)); }
+    const r = request, reason = REASONS[r.reason] || [r.reason, 'blue'];
+    const hw = r.hw || {}, comps = ['system_serial', 'cpu_id', 'machine_guid'].filter(k => hw[k]).length + ((hw.macs || []).length ? 1 : 0);
+    const known = registry().find(x => x.license_id === r.license_id);
+    const rel = r.release;
+    $('req-result').innerHTML = `<dl class="kv">
+      <dt>Motivo</dt><dd><span class="badge ${reason[1]}">${esc(reason[0])}</span></dd>
+      <dt>Empresa</dt><dd>${esc(r.company || '(sin nombre)')}</dd>
+      <dt>Equipo que solicita</dt><dd class="mono">${esc(r.installation_id)}</dd>
+      <dt>Identidad del hardware</dt><dd>${hw.anchor ? '<span class="badge green">Tarjeta madre y UUID legibles</span>' : '<span class="badge amber">Sin ancla</span>'} · ${comps} de 4 componentes de apoyo</dd>
+      <dt>Empleados habilitados</dt><dd>${esc(r.seats_used)}</dd>
+      <dt>Versión de CANE-IT</dt><dd>${esc(r.app_version)} · solicitud del ${esc(fmtDate(r.created_at))}</dd>
+      ${r.license_id ? `<dt>Licencia</dt><dd><b>${esc(r.license_id)}</b> · ${esc(r.blocks || '?')} bloque(s), versión ${esc(r.sequence || '?')}${known ? ` · en tu registro: ${esc(known.customer)}` : ' · <span class="badge amber">no está en tu registro</span>'}</dd>` : ''}
+      ${r.from_installation_id ? `<dt>Equipo anterior</dt><dd class="mono">${esc(r.from_installation_id)}</dd>` : ''}
+      ${r.reason === 'recuperar' ? `<dt>Código de baja del equipo anterior</dt><dd>${rel ? `<span class="badge green">Incluido</span> liberada el ${esc(fmtDate(rel.released_at))} en <span class="mono">${esc(rel.installation_id)}</span>` : '<span class="badge amber">No incluido</span> el equipo anterior no la liberó (pudo descomponerse o reinstalarse).'}</dd>` : ''}
+    </dl>`;
+    // Pre-fill the form.
+    $('f-customer').value = (known && known.customer) || r.company || r.previous_customer || '';
+    $('f-license').value = r.license_id || `CIT-${new Date().getFullYear()}-${[...crypto.getRandomValues(new Uint8Array(3))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+    const minBlocks = Math.max(1, Math.ceil((r.seats_used || 0) / SEATS));
+    $('f-blocks').value = r.reason === 'bloques' ? Math.max((r.blocks || minBlocks) + 1, minBlocks) : Math.max(r.blocks || 1, minBlocks);
+    $('f-seq').value = Math.max((r.sequence || 0), (known && known.sequence) || 0) + 1;
+    $('f-notes').value = '';
+    $('issue-form').classList.remove('hidden');
+    refreshIssue();
+  });
+  function refreshIssue() {
+    if (!request) return;
+    const warn = [];
+    const known = registry().find(x => x.license_id === $('f-license').value.trim());
+    if (!signingKey) warn.push(['bad', 'Abre tu llave (paso 1) para poder firmar.']);
+    if (known && known.installation_id !== request.installation_id) {
+      warn.push(['warn', `Esta licencia está atada hoy al equipo <span class="mono">${esc(known.installation_id)}</span>. Al emitirla para el equipo nuevo, el anterior queda registrado como <b>revocado</b>. Como las licencias son offline, ese equipo no se apaga a distancia${request.release ? ', pero el cliente ya la liberó (código de baja incluido)' : ': confirma con el cliente que dejó de usarlo'}.`]);
+    }
+    if (request.reason === 'alta' && known) warn.push(['warn', 'Este número de licencia ya existe en tu registro. Para una licencia nueva usa otro número.']);
+    if (registry().some(x => (x.revoked || []).some(v => v.installation_id === request.installation_id))) warn.push(['warn', 'Este equipo aparece como <b>revocado</b> en otra licencia de tu registro.']);
+    const seats = Number($('f-blocks').value || 0) * SEATS;
+    if (seats && request.seats_used > seats) warn.push(['warn', `El cliente tiene ${request.seats_used} empleados habilitados y la licencia cubriría ${seats}.`]);
+    $('issue-warnings').innerHTML = warn.map(([k, t]) => `<div class="note ${k}">${t}</div>`).join('');
+    $('issue-btn').disabled = !signingKey;
+    $('issue-hint').textContent = seats ? `${seats} empleados · vitalicia` : '';
+  }
+  ['f-license', 'f-blocks'].forEach(id => $(id).addEventListener('input', refreshIssue));
+
+  $('issue-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!signingKey || !request) return;
+    const blocks = Number($('f-blocks').value), license_id = $('f-license').value.trim().toUpperCase();
+    const payload = {
+      license_id, customer: $('f-customer').value.trim(), blocks, seats: blocks * SEATS, perpetual: true,
+      installation_id: request.installation_id, hw: request.hw, sequence: Number($('f-seq').value),
+      issued_at: new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+      replaces_installation_id: request.from_installation_id || null,
+    };
+    const body = b64url(enc.encode(JSON.stringify(payload)));
+    const signed = `${LIC}.${body}`;
+    const sig = await crypto.subtle.sign({name: 'Ed25519'}, signingKey, enc.encode(signed));
+    const text = `${signed}.${b64url(sig)}`;
+    const name = `licencia-${license_id}-${request.installation_id}.caneitlic`;
+    download(name, text + '\n');
+    // Registry: the previous machine of this license becomes revoked.
+    const rows = registry(), prev = rows.find(r => r.license_id === license_id);
+    const revoked = (prev && prev.revoked) || [];
+    const old = (prev && prev.installation_id !== request.installation_id) ? prev.installation_id : (request.from_installation_id && request.from_installation_id !== request.installation_id ? request.from_installation_id : null);
+    if (old && !revoked.some(v => v.installation_id === old)) revoked.push({installation_id: old, revoked_at: payload.issued_at, release: request.release ? request.release.released_at : null});
+    const entry = {license_id, sequence: payload.sequence, customer: payload.customer, blocks, installation_id: request.installation_id,
+                   issued_at: payload.issued_at, notes: $('f-notes').value.trim(), revoked, history: [...((prev && prev.history) || []), {sequence: payload.sequence, blocks, installation_id: request.installation_id, issued_at: payload.issued_at, reason: request.reason}]};
+    saveRegistry([...rows.filter(r => r.license_id !== license_id), entry]);
+    note($('issue-result'), 'ok', `Licencia <b>${esc(license_id)}</b> firmada y descargada (<span class="mono">${esc(name)}</span>). Envíala al cliente: se instala en <i>Licencia y teléfonos → Instalar licencia</i>.${old ? ` El equipo <span class="mono">${esc(old)}</span> quedó registrado como revocado.` : ''}`);
+    request = null; $('issue-form').classList.add('hidden'); $('req-text').value = ''; $('req-result').innerHTML = '';
+  });
+  renderRegistry();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+#include <winuser.h>
+1 ICON "../assets/caneit.ico"
+1 RT_MANIFEST "caneit-manager.manifest"
+1 VERSIONINFO
+FILEVERSION 0,6,1,0
+PRODUCTVERSION 0,6,1,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0C0A04B0"
+    BEGIN
+      VALUE "CompanyName", "CANE-IT Integration & Development"
+      VALUE "FileDescription", "Administrador de servicios CANE-IT"
+      VALUE "ProductName", "CANE-IT Attendance Hub"
+      VALUE "FileVersion", "0.6.1"
+      VALUE "ProductVersion", "0.6.1"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0C0A, 1200
+  END
+END

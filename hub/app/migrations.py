@@ -1,0 +1,227 @@
+"""Versioned, idempotent schema migrations with automatic pre-backup.
+
+``Base.metadata.create_all`` creates new tables; changes to existing tables
+live here as numbered migrations recorded in ``schema_migrations``. Before any
+pending migration runs on a database that already has data, a backup is
+taken. Each migration runs in its own transaction (SQLite and PostgreSQL both
+roll back DDL), so a failure leaves the database as it was and stops startup
+with a clear message; the backup allows a manual rollback of earlier steps.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+from contextlib import contextmanager
+from typing import Callable
+
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Connection, Engine
+
+LOGGER = logging.getLogger("caneit.attendance.migrations")
+UNIQUE_BIOSTAR_LINK_INDEX = "uq_app_users_biostar_user_id"
+
+
+class MigrationDeferred(RuntimeError):
+    """The migration cannot run yet (needs human action); retried next start."""
+
+
+def find_duplicate_biostar_links(engine: Engine) -> list[dict]:
+    with engine.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT biostar_user_id, COUNT(*) AS total FROM app_users "
+            "WHERE biostar_user_id IS NOT NULL GROUP BY biostar_user_id HAVING COUNT(*) > 1"
+        )).all()
+    return [{"biostar_user_id": row[0], "accounts": int(row[1])} for row in rows]
+
+
+def _m0001_unique_biostar_link(conn: Connection) -> None:
+    dupes = conn.execute(text(
+        "SELECT biostar_user_id FROM app_users WHERE biostar_user_id IS NOT NULL "
+        "GROUP BY biostar_user_id HAVING COUNT(*) > 1"
+    )).all()
+    if dupes:
+        raise MigrationDeferred(f"{len(dupes)} IDs de BioStar X tienen más de una cuenta local; resuélvelos en el panel.")
+    conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS {UNIQUE_BIOSTAR_LINK_INDEX} ON app_users (biostar_user_id)"))
+
+
+def _m0002_punch_lookup_index(conn: Connection) -> None:
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_punches_employee_recorded ON punches (employee_id, recorded_at)"))
+
+
+_M0003_COLUMNS = {
+    "app_users": [
+        ("access_role_id", "INTEGER"), ("email", "VARCHAR(200)"), ("totp_secret", "VARCHAR(300)"),
+        ("totp_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"), ("recovery_codes", "JSON"),
+        ("must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE"), ("failed_logins", "INTEGER NOT NULL DEFAULT 0"),
+        ("locked_until", "TIMESTAMP WITH TIME ZONE"), ("last_login_at", "TIMESTAMP WITH TIME ZONE"),
+        ("token_version", "INTEGER NOT NULL DEFAULT 0"),
+    ],
+    "audit_logs": [("ip", "VARCHAR(64)")],
+}
+
+
+def _m0003_security_columns(conn: Connection) -> None:
+    sqlite = conn.dialect.name == "sqlite"
+    tables = set(inspect(conn).get_table_names())
+    for table, columns in _M0003_COLUMNS.items():
+        if table not in tables:
+            continue  # created complete by create_all
+        existing = {c["name"] for c in inspect(conn).get_columns(table)}
+        for name, ddl in columns:
+            if name in existing:
+                continue
+            if sqlite:
+                ddl = ddl.replace("TIMESTAMP WITH TIME ZONE", "DATETIME").replace("DEFAULT FALSE", "DEFAULT 0")
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+    if "app_users" in tables:
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_app_users_access_role_id ON app_users (access_role_id)"))
+
+
+_M0004_COLUMNS = {
+    "app_users": [("totp_last_step", "INTEGER")],
+    "mobile_sessions": [("token_version", "INTEGER NOT NULL DEFAULT 0"), ("revoked_reason", "VARCHAR(80)")],
+    "punches": [("channel", "VARCHAR(10)")],
+}
+
+
+def _add_columns(conn: Connection, spec: dict[str, list[tuple[str, str]]]) -> None:
+    sqlite = conn.dialect.name == "sqlite"
+    tables = set(inspect(conn).get_table_names())
+    for table, columns in spec.items():
+        if table not in tables:
+            continue  # created complete by create_all
+        existing = {c["name"] for c in inspect(conn).get_columns(table)}
+        for name, ddl in columns:
+            if name in existing:
+                continue
+            if sqlite:
+                ddl = ddl.replace("TIMESTAMP WITH TIME ZONE", "DATETIME").replace("DEFAULT FALSE", "DEFAULT 0")
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
+def _m0004_consolidation(conn: Connection) -> None:
+    _add_columns(conn, _M0004_COLUMNS)
+    tables = set(inspect(conn).get_table_names())
+    columns = lambda table: {c["name"] for c in inspect(conn).get_columns(table)} if table in tables else set()
+    if "biostar_event_ref" in columns("punches"):
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_punches_biostar_event_ref ON punches (biostar_event_ref)"))
+    if "token_version" in columns("mobile_sessions") and "token_version" in columns("app_users"):
+        # Existing phone sessions keep working after the update: align them with their account's current version.
+        conn.execute(text("UPDATE mobile_sessions SET token_version = COALESCE((SELECT u.token_version FROM app_users u "
+                          "WHERE u.id = mobile_sessions.app_user_id), 0) WHERE revoked_at IS NULL"))
+
+
+_M0005_COLUMNS = {
+    "mobile_sessions": [
+        ("refresh_generation", "INTEGER NOT NULL DEFAULT 0"), ("prev_refresh_hash", "VARCHAR(64)"),
+        ("latest_seen", "BOOLEAN NOT NULL DEFAULT TRUE"), ("app_version", "VARCHAR(40)"), ("enrollment_id", "INTEGER"),
+    ],
+}
+
+
+def _m0005_mobile_activation(conn: Connection) -> None:
+    sqlite = conn.dialect.name == "sqlite"
+    spec = {t: [(n, d.replace("DEFAULT TRUE", "DEFAULT 1") if sqlite else d) for n, d in cols] for t, cols in _M0005_COLUMNS.items()}
+    _add_columns(conn, spec)
+    if "mobile_sessions" in set(inspect(conn).get_table_names()):
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_mobile_sessions_prev_refresh_hash ON mobile_sessions (prev_refresh_hash)"))
+
+
+def _m0006_device_keys(conn: Connection) -> None:
+    _add_columns(conn, {"mobile_sessions": [("device_key", "TEXT"), ("device_key_kind", "VARCHAR(40)"),
+                                            ("device_key_at", "TIMESTAMP WITH TIME ZONE")]})
+
+
+MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
+    ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
+    ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
+    ("0003", "Roles con permisos, verificación en dos pasos y bitácora de seguridad", _m0003_security_columns),
+    ("0004", "Sesiones móviles revocables, protección de códigos y conciliación uno a uno", _m0004_consolidation),
+    ("0005", "Activación de la app móvil con código QR y renovación de sesión tolerante a fallas de red", _m0005_mobile_activation),
+    ("0006", "Llave del teléfono para firmar checadas con huella, rostro o PIN", _m0006_device_keys),
+]
+
+
+@contextmanager
+def _transaction(engine: Engine):
+    """A real transaction that also covers DDL.
+
+    PostgreSQL rolls back DDL natively. Python's sqlite3 driver auto-commits
+    before DDL in its legacy mode, so for SQLite we drive BEGIN/COMMIT/ROLLBACK
+    ourselves with the driver in autocommit mode.
+    """
+    if engine.dialect.name != "sqlite":
+        with engine.begin() as conn:
+            yield conn
+        return
+    with engine.connect() as conn:
+        raw = conn.connection.driver_connection
+        previous = raw.isolation_level
+        raw.isolation_level = None
+        try:
+            conn.exec_driver_sql("BEGIN")
+            try:
+                yield conn
+            except BaseException:
+                conn.exec_driver_sql("ROLLBACK")
+                raise
+            conn.exec_driver_sql("COMMIT")
+        finally:
+            conn.rollback()  # clear SQLAlchemy's own autobegin state (no-op on the driver)
+            raw.isolation_level = previous
+
+
+def _applied(engine: Engine) -> set[str]:
+    if "schema_migrations" not in inspect(engine).get_table_names():
+        return set()
+    with engine.connect() as conn:
+        return {row[0] for row in conn.execute(text("SELECT version FROM schema_migrations"))}
+
+
+def _has_data(engine: Engine) -> bool:
+    if "app_users" not in inspect(engine).get_table_names():
+        return False
+    with engine.connect() as conn:
+        return bool(conn.execute(text("SELECT COUNT(*) FROM app_users")).scalar())
+
+
+def run_migrations(engine: Engine, *, backup: Callable[[], dict] | None = None, app_version: str = "") -> dict:
+    applied = _applied(engine)
+    pending = [m for m in MIGRATIONS if m[0] not in applied]
+    result = {"applied": [], "deferred": [], "backup": None, "unique_biostar_link": "0001" in applied, "duplicates": []}
+    if not pending:
+        return result
+    if backup and _has_data(engine):
+        try:
+            result["backup"] = backup()
+        except Exception as exc:  # a failed backup must not silently allow risky DDL
+            raise RuntimeError(f"No se pudo respaldar la base antes de actualizarla: {exc}") from exc
+    for version, description, fn in pending:
+        try:
+            with _transaction(engine) as conn:
+                fn(conn)
+                conn.execute(text("INSERT INTO schema_migrations (version, description, applied_at, app_version) "
+                                  "VALUES (:v, :d, :t, :a)"),
+                             {"v": version, "d": description, "t": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f"), "a": app_version})
+            result["applied"].append(version)
+            LOGGER.info("Migración %s aplicada: %s", version, description)
+        except MigrationDeferred as exc:
+            result["deferred"].append({"version": version, "reason": str(exc)})
+            LOGGER.error("Migración %s pospuesta: %s", version, exc)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Falló la migración {version} ({description}): {exc}. La base quedó sin ese cambio. "
+                f"Respaldo previo: {(result['backup'] or {}).get('file', 'no disponible')}."
+            ) from exc
+    result["unique_biostar_link"] = "0001" in applied or "0001" in result["applied"]
+    if not result["unique_biostar_link"]:
+        result["duplicates"] = find_duplicate_biostar_links(engine)
+    return result
+
+
+def apply_schema_upgrades(engine: Engine) -> dict:
+    """Backward-compatible entry point (no backup); used by tests and tools."""
+    from app.db import Base
+    from app import models  # noqa: F401
+    Base.metadata.create_all(engine, tables=[Base.metadata.tables["schema_migrations"]])
+    return run_migrations(engine)

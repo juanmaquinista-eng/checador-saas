@@ -1,0 +1,74 @@
+{
+  "employees": 500,
+  "concurrency": 100,
+  "phases": {
+    "login": {
+      "requests": 500,
+      "status": {
+        "200": 500
+      },
+      "p50_ms": 4772.0,
+      "p95_ms": 4993.4,
+      "p99_ms": 6403.7,
+      "max_ms": 6624.6,
+      "seconds": 24.38,
+      "per_second": 20.5
+    },
+    "entrada": {
+      "requests": 550,
+      "status": {
+        "200": 550
+      },
+      "p50_ms": 852.8,
+      "p95_ms": 2334.1,
+      "p99_ms": 3221.9,
+      "max_ms": 4868.7,
+      "seconds": 5.68,
+      "per_second": 96.9
+    },
+    "salida": {
+      "requests": 500,
+      "status": {
+        "200": 500
+      },
+      "p50_ms": 858.4,
+      "p95_ms": 2999.0,
+      "p99_ms": 4021.6,
+      "max_ms": 5382.8,
+      "seconds": 13.16,
+      "per_second": null
+    },
+    "reportes": {
+      "requests": 10,
+      "status": {
+        "200": 10
+      },
+      "p50_ms": 7563.2,
+      "p95_ms": 7741.1,
+      "p99_ms": 7741.1,
+      "max_ms": 7741.1,
+      "seconds": 0,
+      "per_second": null
+    }
+  },
+  "database": "sqlite",
+  "audit": {
+    "punches": 1000,
+    "outbox_rows": 1000,
+    "duplicate_idempotency_keys": 0,
+    "by_type": {
+      "entry": 500,
+      "exit": 500
+    }
+  },
+  "checks": {
+    "todos los teléfonos iniciaron sesión": true,
+    "todas las entradas aceptadas (incluido el doble toque)": true,
+    "todas las salidas aceptadas": true,
+    "reportes sin error": true,
+    "una sola checada por doble toque": true,
+    "salidas exactas": true,
+    "cada checada en la cola hacia BioStar X": true,
+    "sin claves duplicadas": true
+  }
+}

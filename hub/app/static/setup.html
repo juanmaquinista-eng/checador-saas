@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Configuración inicial | CANE-IT Attendance Hub</title>
+  <link rel="stylesheet" href="/static/styles.css?v=0.9.3">
+  <link rel="stylesheet" href="/static/setup.css?v=0.9.3">
+  <link rel="stylesheet" href="/static/ui.css?v=0.9.3">
+</head>
+<body class="setup-body">
+  <div class="setup-shell">
+    <aside class="setup-aside">
+      <div class="brand"><div class="brand-mark small">CI</div><div><strong>CANE-IT</strong><small>ATTENDANCE HUB</small></div></div>
+      <h1>Configuración inicial</h1>
+      <p>Unos minutos y tu servidor queda listo para recibir checadas desde los celulares.</p>
+      <ol class="setup-steps" id="setup-steps">
+        <li data-step="admin">Administrador</li>
+        <li data-step="twofa">Dos pasos</li>
+        <li data-step="company">Empresa</li>
+        <li data-step="biostar">BioStar X</li>
+        <li data-step="remote">Acceso remoto</li>
+        <li data-step="backups">Respaldos</li>
+        <li data-step="license">Licencia</li>
+        <li data-step="done">Listo</li>
+      </ol>
+      <p class="setup-version" id="setup-version"></p>
+    </aside>
+    <main class="setup-main">
+      <section class="setup-card" id="setup-card"><div class="empty">Cargando…</div></section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/setup.js?v=0.9.3" defer></script>
+</body>
+</html>

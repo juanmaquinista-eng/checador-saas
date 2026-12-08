@@ -1,0 +1,16 @@
+.env
+*.db
+__pycache__/
+.pytest_cache/
+.venv/
+*.py[cod]
+attendance.db
+test-attendance.db
+data/runtime/
+logs/
+service.json
+service.pid.json
+tests/*.db
+licenses.db
+*.key
+backups/

@@ -1,0 +1,242 @@
+/* CANE-IT · sistema visual común (0.6.7). Se carga al final en el panel, el asistente y el Administrador.
+   Reglas: tamaños fijos en px (la letra y los controles no cambian al maximizar o redimensionar; solo se
+   reacomoda el diseño), todos los campos miden lo mismo, y ningún campo se estira para igualar a su vecino. */
+:root{--muted:#66728a;--hint:#6f7b8f;--label:#3f4b61;--ctl-h:40px;--ctl-r:10px;--ctl-border:#d6dde8;--fs:14px;--fs-sm:13px;--fs-xs:12px}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-size:var(--fs);line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit}
+
+/* ---------- formularios: alineación y tamaños iguales */
+.form-grid,.form-stack,.content-grid,.setup-card .form-grid{align-items:start}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0;align-self:start}
+.field>label,.form-stack>label{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-xs);font-weight:600;color:var(--label);line-height:1.35}
+.field>label.check-line,.form-stack>label.check-line{flex-direction:row}
+.field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+.field select,.form-stack input:not([type=checkbox]):not([type=radio]),.form-stack select,
+.mgr-modal input:not([type=checkbox]){height:var(--ctl-h);width:100%;padding:0 12px;font-size:var(--fs);line-height:1.2;border:1px solid var(--ctl-border);border-radius:var(--ctl-r);background:#fff;color:var(--ink);box-shadow:none;flex:none}
+.field textarea,textarea{width:100%;min-height:96px;padding:10px 12px;font-size:var(--fs);line-height:1.5;border:1px solid var(--ctl-border);border-radius:var(--ctl-r);resize:vertical}
+.search-input,.log-toolbar input,.log-toolbar select,.svc-actions select,.gis-search-row input,.gis-filters select,.employee-toolbar select{height:36px;padding:0 12px;font-size:var(--fs-sm);border:1px solid var(--ctl-border);border-radius:var(--ctl-r);background:#fff}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#82a9f4!important;box-shadow:0 0 0 3px #eaf1ff!important}
+input[type=color]{height:var(--ctl-h);width:76px;padding:4px;border:1px solid var(--ctl-border);border-radius:var(--ctl-r);background:#fff;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:6px}
+input[type=file]{width:100%;min-height:var(--ctl-h);padding:5px 6px;font-size:var(--fs-sm);color:var(--muted);border:1px dashed var(--ctl-border);border-radius:var(--ctl-r);background:#fbfcfe}
+input[type=file]::file-selector-button{height:28px;margin-right:10px;padding:0 12px;border:0;border-radius:8px;background:#edf2fa;color:#34445e;font:600 var(--fs-sm) inherit;cursor:pointer}
+.field small,.field .hint,.hint{font-size:var(--fs-xs);color:var(--hint);font-weight:400;line-height:1.45;margin:0}
+/* casillas: a la altura de los campos de la columna vecina */
+.check-line{display:flex!important;align-items:center;gap:8px;font-size:var(--fs-sm)!important;font-weight:500;color:#34445e;line-height:1.4}
+.check-line input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent)}
+.check-line small{font-size:var(--fs-xs)!important}
+.form-grid>.check-line:not(.full),.field:not(.full)>.check-line:only-child{min-height:var(--ctl-h);margin-top:22px}
+
+/* ---------- botones */
+.btn{min-height:var(--ctl-h);padding:0 16px;font-size:var(--fs);line-height:1.2;border-radius:var(--ctl-r);white-space:nowrap}
+.btn-small,.gis-actions .btn,.employee-actions .btn,.outbox-actions .btn,.svc-actions .btn{min-height:32px;padding:0 12px;font-size:var(--fs-sm)}
+.btn-block{min-height:44px}
+.btn-primary:hover{transform:none}
+
+/* ---------- textos y etiquetas */
+.eyebrow{font-size:11px;color:#6f7b8f}
+th{font-size:11px;color:#6f7b8f}td{font-size:var(--fs-sm);color:#46546b}
+.badge{font-size:11px;padding:4px 9px;white-space:nowrap;line-height:1.3}
+.kv dt,.summary dt{font-size:var(--fs-xs);color:var(--muted)}.kv dd{font-size:var(--fs-sm)}
+.kv dd code,code{font-family:Consolas,'Cascadia Mono',monospace;font-size:var(--fs-sm)}
+.helper,.sync-card p,.integration-section-heading p,.mobile-policy-note,.gis-footer-note{font-size:var(--fs-xs);color:var(--hint);line-height:1.55}
+.stat-note,.login-foot,.main-content footer,.quick-link small,.person small,.gis-result small,.map-legend,.panel-head span{color:var(--hint)}
+.mgr-meta{overflow-wrap:anywhere}
+
+/* ---------- pestañas: una sola línea, con desplazamiento si no caben */
+.tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.tabs .tab{flex:none;white-space:nowrap}
+
+/* ---------- diseño adaptable: se reacomoda, no se encoge */
+.stats-grid{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.sync-stats{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.punch-buttons{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.permission-checks{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+@media(max-width:1180px){
+  .grid-two,.content-grid,.gis-workspace,.bio-config-layout{grid-template-columns:minmax(0,1fr)}
+  .gis-form-card{position:static}
+  .virtual-device-form .form-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:760px){
+  .form-grid,.gis-form-card .form-grid,.virtual-device-form .form-grid{grid-template-columns:minmax(0,1fr)}
+  .form-grid>.check-line:not(.full),.field:not(.full)>.check-line:only-child{margin-top:0}
+}
+
+/* ---------- menú lateral: alto fijo de cada opción y desplazamiento si la ventana es baja */
+.sidebar{overflow-y:auto;scrollbar-width:thin}
+.nav-item{line-height:1.25;padding:11px 13px}
+.sidebar-bottom{padding-top:12px}
+
+/* ---------- encabezados de página y tarjetas */
+.page-heading{flex-wrap:wrap}
+.page-heading>div:first-child{flex:1 1 320px;min-width:0}
+.page-heading .actions{flex:none;flex-wrap:wrap;align-items:center}
+.stats-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.service-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 12px;flex-wrap:wrap}
+.service-head>div{flex:1 1 220px;min-width:0}
+.service-head .badge{flex:none}
+.panel-head{flex-wrap:wrap;gap:6px 12px}
+.main-content footer span{float:none;margin-left:auto}
+.main-content footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.gis-search-row input,.gis-filters select{height:var(--ctl-h);font-size:var(--fs-sm)}
+.mgr-meta{flex:1 1 280px;min-width:0}
+
+/* ---------- 0.7.0 · seguridad de cuentas, usuarios y roles */
+.link-button{background:none;border:0;padding:4px 0;color:var(--accent);font:600 var(--fs-sm) inherit;cursor:pointer;text-align:center}
+.link-button:hover{text-decoration:underline}
+.login-links{margin:10px 0 0;text-align:center}
+#login-step:empty{display:none}
+#login-step .form-stack{gap:14px}
+#login-step .link-button{display:block;margin:12px auto 0}
+.step-title{font:800 17px Inter,Arial,sans-serif;color:#1e2b40;margin:0 0 8px}
+.choice-list{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.choice{display:flex;flex-direction:column;gap:4px;text-align:left;padding:14px 16px;border:1px solid var(--ctl-border);border-radius:12px;background:#fff;cursor:pointer;font:inherit;color:var(--ink)}
+.choice strong{font-size:var(--fs)}.choice small{font-size:var(--fs-xs);color:var(--hint);line-height:1.45}
+.choice:hover:not(:disabled){border-color:#82a9f4;background:#f6f9ff}
+.choice:disabled{opacity:.6;cursor:not-allowed}
+.steps-list{margin:6px 0 8px;padding-left:20px;font-size:var(--fs-sm);color:#34445e}
+.qr-box{display:flex;justify-content:center;margin:8px auto 10px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:12px;width:220px}
+.qr-box svg{width:200px;height:200px;display:block}
+.center{text-align:center}
+.secret-key{display:inline-block;margin-top:6px;padding:6px 10px;border-radius:8px;background:#f2f5fa;font-size:12px;letter-spacing:0;white-space:nowrap}
+.codes-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.codes-grid code{display:block;text-align:center;padding:8px;border:1px dashed var(--ctl-border);border-radius:8px;background:#fbfcfe;font-size:var(--fs);letter-spacing:.06em}
+.secret-box{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:4px 0 10px;border:1px dashed var(--ctl-border);border-radius:10px;background:#fbfcfe}
+.secret-box code{font-size:16px;letter-spacing:.04em;word-break:break-all}
+.temp-pass code{font-size:16px}
+.form-actions.start{justify-content:flex-start}
+.spaced{margin-top:16px}
+.access-modal.wide{width:min(940px,100%)}
+.form-grid.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+.form-grid.two>.full,.account-grid>.full{grid-column:1/-1}
+.account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.account-grid .form-card{box-shadow:none}
+.mini-label{font-size:var(--fs-xs);font-weight:600;color:var(--label);margin-bottom:6px}
+.scope-box{margin-top:16px;padding:14px 16px;border:1px solid #e8edf4;border-radius:12px;background:#f7f9fc}
+.scope-box h4{margin:0 0 4px;font:700 13px Inter,Arial,sans-serif}
+.check-grid{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:8px 10px;background:#fff;border:1px solid #e8edf4;border-radius:10px}
+.perm-table{box-shadow:none}
+.perm-table th[scope=row]{font-size:var(--fs-sm);color:#34445e;font-weight:600;text-transform:none;letter-spacing:0;white-space:nowrap;width:220px}
+.perm-row{display:flex;flex-wrap:wrap;gap:6px 18px}
+.perm-quick{white-space:nowrap;width:90px;text-align:right}.perm-quick .link-button{margin-left:10px;font-size:var(--fs-xs)}
+.row-actions{white-space:nowrap;text-align:right}
+.row-actions .btn,.row-actions select{margin:2px 0 2px 6px;vertical-align:middle}
+.row-actions select.row-menu{height:32px;width:112px!important;min-width:0;padding:0 8px;font-size:var(--fs-sm)}
+.user-cell .badge{margin-left:4px;vertical-align:1px}.user-cell small{display:block}
+.nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:auto;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:700}
+.tab .nav-count{margin-left:6px}
+.nav-count.hidden{display:none}
+button.user-chip{background:none;border:0;padding:4px 8px;border-radius:12px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+button.user-chip:hover{background:#eef2f8}
+.log-filters{padding:14px 16px;margin-bottom:16px}
+.filters-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.filters-row .field{width:180px}.filters-row .field.grow{flex:1;min-width:200px}
+.filters-actions{display:flex;gap:8px}
+.nowrap{white-space:nowrap}
+.log-event{min-width:280px;max-width:560px}
+.log-detail{margin-top:5px;font-size:var(--fs-xs);color:#5b6880;line-height:1.45;word-break:break-word}
+@media(max-width:760px){
+  .form-grid.two,.account-grid,.codes-grid{grid-template-columns:1fr}
+  .filters-row .field{width:100%}
+  .row-actions{white-space:normal}
+  .perm-table th[scope=row]{width:auto;white-space:normal}
+}
+.user-cell small+.badge{margin:5px 0 0}
+.scope-box .grid-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px}
+.account-grid{align-items:stretch}
+.account-grid .form-card{display:flex;flex-direction:column}
+.account-grid .form-card>.form-actions{margin-top:auto;padding-top:16px}
+@media(max-width:760px){.scope-box .grid-two{grid-template-columns:1fr}}
+.table-toolbar select.search-input{width:auto;min-width:160px}
+/* 0.7.1 · usuario vulnerable */
+.weak-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+/* 0.7.3 · certificado de BioStar X */
+.cert-box { text-align: left; }
+.cert-dl { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 10px 0; font-size: 13px; }
+.cert-dl dt { color: var(--muted, #64748b); }
+.cert-dl dd { margin: 0; overflow-wrap: anywhere; }
+.fingerprint { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; overflow-wrap: anywhere; word-break: break-all; }
+.cert-actions { margin-top: 10px; display: flex; gap: 8px; justify-content: flex-end; }
+.cert-line { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#biostar-cert:not(:empty) { margin: 12px 0 4px; }
+#biostar-cert .notice { margin-bottom: 0; }
+@media (max-width: 640px) { .cert-dl { grid-template-columns: 1fr; } }
+.cert-box { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: #f5f7fb; border: 1px solid var(--line, #e3e8ef); line-height: 1.6; color: #25334a; }
+
+/* 0.8.0 · licencia por archivo */
+.lic-grid { margin-bottom: 0; align-items: start; }
+.lic-grid .form-card { padding: 18px 20px; }
+.hw-id { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; font-weight: 700; letter-spacing: .5px; padding: 8px 12px; background: #f5f7fb; border: 1px solid var(--line, #e3e8ef); border-radius: 9px; }
+.copy-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.lic-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.req-box { margin-top: 14px; padding: 14px; border: 1px solid var(--line, #e3e8ef); border-radius: 12px; background: #f8fafc; }
+.req-head { margin-bottom: 8px; }
+.req-code { width: 100%; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; word-break: break-all; resize: vertical; }
+
+/* 0.8.1 Geocercas: selector de personal y barra de radio */
+.people-picker { position: relative; }
+.pp-box { border: 1px solid var(--line, #e3e8ef); border-radius: 10px; background: #fff; padding: 8px; display: grid; gap: 8px; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; align-items: center; }
+.pp-chip { display: inline-flex; align-items: center; gap: 4px; background: #eaf1ff; color: #24457f; border-radius: 999px; padding: 4px 4px 4px 10px; font-size: 12px; font-weight: 600; }
+.pp-chip button { border: 0; background: transparent; color: #5b6f91; width: 20px; height: 20px; border-radius: 50%; padding: 0; font-size: 14px; line-height: 1; cursor: pointer; }
+.pp-chip button:hover { background: #d3e1fb; color: #1d3a6d; }
+.pp-all-staff { font-size: 12px; color: #6f7b8f; padding: 3px 2px; }
+.pp-input-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+.pp-input-row .btn { padding: 9px 12px; font-size: 12px; white-space: nowrap; }
+.pp-panel { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid #d5dfee; border-radius: 10px; box-shadow: 0 14px 32px #14253c26; overflow: hidden; }
+.pp-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #eef2f7; font-size: 11px; color: #6f7b8f; flex-wrap: wrap; }
+.pp-link { border: 0; background: none; color: #2e6be6; font-size: 11px; font-weight: 600; padding: 2px 4px; cursor: pointer; }
+.pp-link:hover { text-decoration: underline; }
+.pp-list { max-height: 240px; overflow: auto; }
+.pp-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f3f5f9; }
+.pp-row:hover { background: #f5f8fe; }
+.pp-row input { width: auto; margin: 0; }
+.pp-row b { display: block; font-size: 12.5px; color: #24344e; font-weight: 600; }
+.pp-row small { display: block; font-size: 11px; color: #7a879b; }
+.pp-empty { padding: 14px 12px; font-size: 12px; color: #6f7b8f; }
+.range-scale { display: flex; justify-content: space-between; font-size: 11px; color: #7a879b; margin-top: -2px; }
+.range-warn { color: #9a5b00 !important; background: #fff6e6; border: 1px solid #f3d9a8; border-radius: 8px; padding: 7px 9px; }
+.people-picker label.pp-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.people-picker .pp-row input[type=checkbox] { width: 16px; height: 16px; min-width: 16px; flex: none; padding: 0; accent-color: #2e6be6; }
+.people-picker .pp-row span { display: block; min-width: 0; flex: 1; }
+.people-picker .pp-chip { max-width: 100%; }
+
+/* 0.8.3 bajas masivas detenidas */
+.alert-card.removal-hold { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 16px 18px; margin-bottom: 16px; border: 1px solid #f1c27d; background: #fff7ea; border-radius: 12px; }
+.removal-hold strong { display: block; font-size: 14px; color: #7a4300; }
+.removal-hold p { margin: 6px 0; font-size: 12.5px; color: #6b4a1c; line-height: 1.55; }
+.removal-hold small { font-size: 11.5px; color: #8a6a3a; }
+.removal-hold .alert-actions { display: flex; gap: 8px; flex: none; }
+@media (max-width: 760px) { .alert-card.removal-hold { flex-direction: column; align-items: stretch; } }
+
+/* 0.9.0 · invitación a la app móvil */
+.badge.blue { background: #eaf1ff; color: #2456c4; }
+.employee-actions .invite-app { margin-top: 6px; }
+.invite-modal { width: min(640px, calc(100vw - 32px)); }
+.invite-qr { display: grid; grid-template-columns: 220px 1fr; gap: 22px; align-items: center; margin: 6px 0 4px; }
+.invite-qr .qr-box { width: 220px; height: 220px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.invite-qr .qr-box svg { width: 100%; height: 100%; display: block; }
+.invite-qr .qr-info p { margin: 0 0 8px; line-height: 1.45; }
+.invite-qr .kv { margin: 8px 0; }
+.invite-code { font-size: 14px; letter-spacing: .04em; white-space: nowrap; }
+.mobile-test-result:empty { display: none; }
+.mobile-test-result { margin: -4px 0 12px; }
+.mobile-test-result small { font-weight: 500; }
+@media (max-width: 640px) { .invite-qr { grid-template-columns: 1fr; justify-items: center; } }
+@media print {
+  body.printing-invite * { visibility: hidden; }
+  body.printing-invite #invite-print, body.printing-invite #invite-print * { visibility: visible; }
+  body.printing-invite #invite-print { position: fixed; left: 0; top: 0; width: 100%; grid-template-columns: 260px 1fr; }
+}
+
+/* 0.9.3 · foto de evidencia */
+.photo-modal{width:min(460px,100%)}
+.photo-frame{display:flex;align-items:center;justify-content:center;min-height:260px;background:#0f1724;border-radius:12px;overflow:hidden}
+.photo-frame img{display:block;max-width:100%;max-height:62vh;object-fit:contain}
+.photo-frame .muted{color:#b8c2d3}
+.photo-frame .form-error{color:#ffb4b4;padding:24px;text-align:center}
+.photo-modal .helper{margin-top:12px;line-height:1.6}
+.btn-photo{padding:6px 10px;font-size:12px}
+.evidence-summary{margin-top:10px;font-size:var(--fs-xs);color:var(--hint)}

@@ -1,0 +1,18 @@
+CANE-IT ATTENDANCE HUB · CONTRATO DE LICENCIA DE USO
+
+Este software es propiedad de CANE-IT Integration & Development. Se concede al cliente una licencia
+no exclusiva e intransferible para instalarlo en un servidor propio y usarlo con el número de
+empleados que ampara su licencia (bloques de 20 empleados).
+
+1. La instalación sin licencia funciona en modo demostración con 2 empleados.
+2. El servidor valida la licencia en línea una vez al día. Solo se envían el identificador de la
+   licencia, el identificador de la instalación, el número de empleados habilitados y la versión.
+   Ningún nombre, ubicación ni checada sale del servidor.
+3. El cliente es responsable de su aviso de privacidad y del tratamiento de los datos personales de
+   sus empleados conforme a la ley aplicable.
+4. Queda prohibido descompilar, redistribuir o alterar los mecanismos de licencia.
+5. El software se entrega "tal cual"; el soporte y las actualizaciones se rigen por el contrato
+   comercial vigente con CANE-IT.
+
+Esta es una versión de prueba (0.6.0) sin firma digital de código. Windows puede mostrar el aviso
+"Windows protegió su PC": elige "Más información" y luego "Ejecutar de todas formas".
