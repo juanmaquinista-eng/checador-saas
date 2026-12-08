@@ -23,12 +23,16 @@ def smtp_configured() -> bool:
     return bool(settings.smtp_host and (settings.smtp_from or settings.smtp_username))
 
 
-def _send_email_sync(subject: str, body: str, to: str | None = None) -> None:
+def _send_email_sync(subject: str, body: str, to: str | None = None,
+                     attachment: tuple[str, str, bytes] | None = None) -> None:
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = settings.smtp_from or settings.smtp_username
     message["To"] = to or ", ".join(a.strip() for a in settings.alert_email_to.replace(";", ",").split(",") if a.strip())
     message.set_content(body)
+    if attachment:  # (file name, MIME type, bytes)
+        maintype, _, subtype = attachment[1].partition("/")
+        message.add_attachment(attachment[2], maintype=maintype, subtype=subtype, filename=attachment[0])
     context = ssl.create_default_context()
     if settings.smtp_port == 465:
         with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, context=context, timeout=20) as smtp:
@@ -44,8 +48,9 @@ def _send_email_sync(subject: str, body: str, to: str | None = None) -> None:
         smtp.send_message(message)
 
 
-async def send_email(subject: str, body: str, to: str | None = None) -> None:
-    await asyncio.to_thread(_send_email_sync, subject, body, to)
+async def send_email(subject: str, body: str, to: str | None = None,
+                     attachment: tuple[str, str, bytes] | None = None) -> None:
+    await asyncio.to_thread(_send_email_sync, subject, body, to, attachment)
 
 
 async def send_webhook(text_body: str, *, transport: httpx.AsyncBaseTransport | None = None) -> None:

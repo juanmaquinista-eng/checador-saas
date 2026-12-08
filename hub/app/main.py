@@ -9,7 +9,7 @@ import io
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from fastapi import FastAPI, Depends, HTTPException, Request, status
-from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -34,6 +34,7 @@ from app.tenancy import ACTING_HEADER, DEFAULT_TENANT_ID, acting_company, set_te
 from app.directory import router as directory_router
 from app.platform_admin import router as platform_router
 from app.schedules import router as schedules_router
+from app import report_mail as _report_mail
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -270,6 +271,7 @@ async def periodic_maintenance():
             db.rollback()
         finally:
             db.close()
+        await _report_mail.send_due()
         await asyncio.sleep(300)
 
 
@@ -293,6 +295,7 @@ app.include_router(security_log_router)
 app.include_router(directory_router)
 app.include_router(platform_router)
 app.include_router(schedules_router)
+app.include_router(_report_mail.router)
 
 
 from app.netpolicy import (_on_local_listener, _loopback, PROXY_MARKS, client_ip, _is_https, TUNNEL_PREFIXES,  # noqa: E402
@@ -1520,6 +1523,21 @@ def report_attendance_csv(date_from: str | None = None, date_to: str | None = No
     filename = f"asistencia_{start.isoformat()}_{end.isoformat()}.csv"
     return StreamingResponse(iter([_reports.report_csv(report)]), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/admin/reports/attendance.xlsx")
+def report_attendance_xlsx(date_from: str | None = None, date_to: str | None = None, biostar_user_id: str | None = None,
+                           department: str | None = None, q: str | None = None,
+                           staff: AppUser = Depends(require_perm("reports.export")), db: Session = Depends(get_db)):
+    start, end = _report_dates(date_from, date_to)
+    try:
+        report = _reports.attendance_report(db, start, end, biostar_user_id=biostar_user_id, department=department, q=q,
+                                            allowed_ids=allowed_biostar_ids(db, staff))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    company = db.get(Tenant, tenant_of(db))
+    return Response(_report_mail.report_xlsx(report, company.name if company else ""), media_type=_report_mail.XLSX,
+                    headers={"Content-Disposition": f'attachment; filename="asistencia_{start.isoformat()}_{end.isoformat()}.xlsx"'})
 
 
 @app.get("/api/admin/reports/events")
