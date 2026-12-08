@@ -30,7 +30,7 @@ from app.biostar_sync import synchronize_directory, source_employee_status
 from app.biostar_outbox import (bootstrap_legacy_outbox, process_outbox_cycle, outbox_summary, outbox_item_view, reconcile_item, requeue_item, ACCEPTED, UNCERTAIN, VERIFIED, FAILED, DUPLICATE_REVIEW, QUEUED, RETRY, PROCESSING)
 from app.migrations import run_migrations, find_duplicate_biostar_links
 from app.config import current_tenant
-from app.tenancy import DEFAULT_TENANT_ID, tenant_from_bearer
+from app.tenancy import DEFAULT_TENANT_ID, set_tenant, tenant_from_bearer
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -143,6 +143,7 @@ async def periodic_biostar_directory_sync():
         if asyncio.get_running_loop().time() < next_run:
             continue
         db = SessionLocal()
+        set_tenant(db, DEFAULT_TENANT_ID)  # shortcut: BioStar X serves only the principal company until each company gets its own connector
         try:
             result = await synchronize_directory(db, actor_id=None, trigger="scheduled")
             LOGGER.info("Directorio BioStar X sincronizado: %s", result)
@@ -159,6 +160,7 @@ async def periodic_biostar_outbox_sync():
     while True:
         if settings.biostar_base_url and settings.biostar_username and settings.biostar_password and settings.biostar_virtual_device_id:
             db = SessionLocal()
+            set_tenant(db, DEFAULT_TENANT_ID)  # shortcut: BioStar X serves only the principal company until each company gets its own connector
             try:
                 result = await process_outbox_cycle(db)
                 if any(result.values()):
@@ -180,6 +182,7 @@ async def periodic_biostar_event_sync():
     while True:
         if settings.biostar_event_sync_enabled and settings.biostar_base_url and settings.biostar_username and settings.biostar_password:
             db = SessionLocal()
+            set_tenant(db, DEFAULT_TENANT_ID)  # shortcut: BioStar X serves only the principal company until each company gets its own connector
             try:
                 result = await synchronize_events(db)
                 if result.get("stored"):
@@ -247,7 +250,7 @@ async def periodic_maintenance():
             if local_now.hour == settings.backup_hour and last_daily != local_now.date():
                 last_daily = local_now.date()
                 await daily_backup_step()
-                LOGGER.info("Retención de privacidad: %s", _privacy.apply_retention(db))
+                LOGGER.info("Retención de privacidad: %s", _privacy.apply_retention_all_companies())
                 from app.security import prune_revoked
                 prune_revoked(db)
         except Exception:
@@ -304,6 +307,16 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+# 1.0.0 (SaaS): server, license, backups and the BioStar X connection belong to the platform (the principal company).
+PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/integrations/biostar",
+                  "/api/admin/biostar/sync", "/api/admin/biostar/pending-removals")
+COMPANY_SYSTEM_PATHS = ("/api/admin/system/settings",)  # filtered per company in settings_store
+
+
+def _platform_only(path: str) -> bool:
+    return path.startswith(PLATFORM_PATHS) and not path.startswith(COMPANY_SYSTEM_PATHS)
+
+
 async def _security_headers(request: Request, call_next):
     # In production, browser/API traffic must arrive through Caddy over TLS.
     # The local health endpoint is the only intentional plain-HTTP exception,
@@ -315,6 +328,10 @@ async def _security_headers(request: Request, call_next):
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
         return response
+
+    if _platform_only(request.url.path) and current_tenant.get() not in (None, DEFAULT_TENANT_ID):
+        return JSONResponse(status_code=403, content={"detail": "Esta sección la administra el proveedor del servicio."},
+                            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     if internet_blocked(request):
         # «Por internet, solo la app»: from the internet only the phone API and the activation page answer.

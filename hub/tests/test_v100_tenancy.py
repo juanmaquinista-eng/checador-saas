@@ -193,3 +193,39 @@ def test_custom_roles_and_user_names_are_per_company_and_built_in_roles_are_shar
         assert client.post("/api/admin/access/users", headers=theirs, json={**user, "email": None}).status_code == 422
         r = client.post("/api/admin/access/users", headers=theirs, json=user)
         assert r.status_code == 201, r.text
+
+
+def test_server_backups_license_and_biostar_are_only_for_the_principal_company():
+    _, other_admin, _ = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+        for path in ("/api/admin/system/overview", "/api/admin/system/logs", "/api/admin/system/backups",
+                     "/api/admin/license", "/api/admin/integrations/biostar/status"):
+            assert client.get(path, headers=theirs).status_code == 403, path
+        assert client.post("/api/admin/biostar/sync", headers=theirs).status_code == 403
+        assert client.get("/api/admin/system/settings", headers=theirs).status_code == 200
+        assert client.get("/api/admin/system/health", headers=mine).status_code == 200
+
+
+def test_retention_runs_for_each_company_with_its_own_days():
+    from datetime import datetime, timedelta, timezone
+    from app import privacy, settings_store
+    from app.models import AttendanceAttempt
+    tenant_id, _, _ = _other_company()
+    old = datetime.now(timezone.utc) - timedelta(days=40)
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        settings_store.save(db, {"rejected_attempt_retention_days": 30}, actor_id=None)
+        db.add(AttendanceAttempt(latitude=1, longitude=1, reason="prueba", attempted_at=old))
+        db.commit()
+    with SessionLocal() as db:
+        db.add(AttendanceAttempt(latitude=1, longitude=1, reason="prueba", attempted_at=old))
+        db.commit()
+    assert settings.rejected_attempt_retention_days != 30
+    results = privacy.apply_retention_all_companies()
+    assert results[tenant_id]["attempts_deleted"] == 1
+    with SessionLocal() as db:
+        set_tenant(db, DEFAULT_TENANT_ID)
+        assert db.query(AttendanceAttempt).filter(AttendanceAttempt.attempted_at == old).count() == 1
