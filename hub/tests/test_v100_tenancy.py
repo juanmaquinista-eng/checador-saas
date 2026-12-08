@@ -22,11 +22,12 @@ def _other_company():
         db.add(tenant)
         db.flush()
         set_tenant(db, tenant.id)
-        admin = AppUser(username=f"admin-{tag}", full_name="Admin otra", password_hash=hash_password(PASSWORD), role=Role.ADMIN)
+        admin = AppUser(username="admin", full_name="Admin otra", email=f"admin-{tag}@otra.mx",
+                        password_hash=hash_password(PASSWORD), role=Role.ADMIN)
         fence = Geofence(name=f"Planta {tag}", latitude=19.43, longitude=-99.13, radius_m=50)
         db.add_all([admin, fence])
         db.commit()
-        return tenant.id, admin.username, fence.id
+        return tenant.id, admin.email, fence.id  # a company's panel users sign in with their e-mail
 
 
 def _login(client, username, password):
@@ -163,3 +164,32 @@ def test_company_settings_survive_a_restart():
     with SessionLocal() as db:
         settings_store.load_overrides(db)
     assert TENANT_OVERRIDES[tenant_id]["shift_max_hours"] == 11
+
+
+def test_custom_roles_and_user_names_are_per_company_and_built_in_roles_are_shared():
+    _, other_admin, _ = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+        name = f"Nómina {uuid4().hex[:4]}"
+        body = {"name": name, "description": "", "permissions": ["punches.view"], "scope_mode": "all", "require_2fa": False}
+        created = client.post("/api/admin/access/roles", headers=theirs, json=body)
+        assert created.status_code == 201, created.text
+        assert name not in {r["name"] for r in client.get("/api/admin/access/roles", headers=mine).json()}
+        assert client.post("/api/admin/access/roles", headers=mine, json=body).status_code == 201  # same name, other company
+
+        their_roles = client.get("/api/admin/access/roles", headers=theirs).json()
+        built_in = next(r for r in their_roles if r["builtin"] and r["key"] != "admin")
+        edit = {**body, "name": built_in["name"]}
+        assert client.put(f"/api/admin/access/roles/{built_in['id']}", headers=theirs, json=edit).status_code == 403
+
+        # "admin" is the principal company's user name too; e-mails sign in and cannot repeat across companies
+        user = {"username": "admin", "full_name": "Otra persona", "role_id": created.json()["id"],
+                "email": other_admin, "password": "Clave-Segura-2026!x"}
+        assert client.post("/api/admin/access/users", headers=theirs, json=user).status_code == 409
+        user["email"] = f"rh-{uuid4().hex[:6]}@otra.mx"
+        user["username"] = "recursos"
+        assert client.post("/api/admin/access/users", headers=theirs, json={**user, "email": None}).status_code == 422
+        r = client.post("/api/admin/access/users", headers=theirs, json=user)
+        assert r.status_code == 201, r.text

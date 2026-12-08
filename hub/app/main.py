@@ -85,7 +85,8 @@ async def lifespan(application: FastAPI):
             username = (settings.bootstrap_admin_username or "").strip()
             if len(username) < 3 or len(username) > 80 or not re.fullmatch(r"[A-Za-z0-9_.-]+", username):
                 raise RuntimeError("BOOTSTRAP_ADMIN_USERNAME debe tener entre 3 y 80 caracteres y utilizar solo letras, números, punto, guion o guion bajo.")
-            username_collision = db.query(AppUser).filter(func.lower(AppUser.username) == username.lower()).first()
+            username_collision = db.query(AppUser).filter(func.lower(AppUser.username) == username.lower(),
+                                                             AppUser.tenant_id == DEFAULT_TENANT_ID).first()
             if username_collision:
                 raise RuntimeError("El usuario administrador configurado ya pertenece a otra cuenta. Elige otro BOOTSTRAP_ADMIN_USERNAME.")
             admin = AppUser(

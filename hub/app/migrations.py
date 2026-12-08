@@ -154,6 +154,28 @@ def _m0007_tenants(conn: Connection) -> None:
         conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_tenant_id ON {table} (tenant_id)"))
 
 
+def _m0008_users_and_roles_per_company(conn: Connection) -> None:
+    """Usernames repeat across companies; built-in roles stay shared and custom roles go to the principal company."""
+    from app.tenancy import DEFAULT_TENANT_ID
+    tables = set(inspect(conn).get_table_names())
+    postgres = conn.dialect.name == "postgresql"
+    columns = lambda table: {c["name"] for c in inspect(conn).get_columns(table)} if table in tables else set()
+    if "username" in columns("app_users"):
+        conn.execute(text("DROP INDEX IF EXISTS ix_app_users_username"))
+        if postgres:
+            conn.execute(text("ALTER TABLE app_users DROP CONSTRAINT IF EXISTS app_users_username_key"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_app_users_username ON app_users (username)"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_app_users_tenant_username ON app_users (tenant_id, username)"))
+    if "builtin" in columns("access_roles"):
+        ref = " REFERENCES tenants (id)" if postgres else ""
+        _add_columns(conn, {"access_roles": [("tenant_id", f"INTEGER{ref}")]})
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_access_roles_tenant_id ON access_roles (tenant_id)"))
+        conn.execute(text("UPDATE access_roles SET tenant_id = :t WHERE builtin = :no AND tenant_id IS NULL"),
+                     {"t": DEFAULT_TENANT_ID, "no": False})
+        if postgres:  # shortcut: old SQLite installs keep role names unique overall; they only have one company
+            conn.execute(text("ALTER TABLE access_roles DROP CONSTRAINT IF EXISTS access_roles_name_key"))
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -162,6 +184,7 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0005", "Activación de la app móvil con código QR y renovación de sesión tolerante a fallas de red", _m0005_mobile_activation),
     ("0006", "Llave del teléfono para firmar checadas con huella, rostro o PIN", _m0006_device_keys),
     ("0007", "Varias empresas en una instalación: los datos actuales pasan a la empresa principal", _m0007_tenants),
+    ("0008", "Usuarios y roles personalizados por empresa", _m0008_users_and_roles_per_company),
 ]
 
 

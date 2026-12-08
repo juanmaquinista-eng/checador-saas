@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app import evidence, licensing, privacy
 from app.config import settings
 from app.db import get_db
-from app.tenancy import set_tenant
+from app.tenancy import DEFAULT_TENANT_ID, set_tenant
 from app.models import AppUser, BioStarEmployee, Geofence, MobileAccessPolicy, MobileSession, Punch, PunchType, Role
 from app.schemas import PunchIn
 from app.scopes import allowed_biostar_ids, ensure_in_scope, require_staff
@@ -191,7 +191,9 @@ def mobile_login(payload: MobileLoginIn, request: Request, db: Session = Depends
         attempts.popleft()
     if len(attempts) >= 8:
         raise HTTPException(429, "Demasiados intentos. Inténtalo de nuevo en 15 minutos.")
-    user = db.query(AppUser).filter(func.lower(AppUser.username) == payload.username.lower()).first()
+    # shortcut: password sign-in on the phone (off by default) only serves the principal company; others use the QR
+    user = db.query(AppUser).filter(func.lower(AppUser.username) == payload.username.lower(),
+                                    AppUser.tenant_id == DEFAULT_TENANT_ID).first()
     if user is not None:
         set_tenant(db, user.tenant_id)
         ensure_not_locked(user)  # 0.9.1: the same account lock as the panel

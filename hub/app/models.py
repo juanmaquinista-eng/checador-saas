@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
-from app.tenancy import TenantScoped
+from app.tenancy import SharedOrTenant, TenantScoped
 
 
 def utcnow():
@@ -43,8 +43,9 @@ class Tenant(Base):
 
 class AppUser(TenantScoped, Base):
     __tablename__ = "app_users"
+    __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_app_users_tenant_username"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    username: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(80), index=True)
     full_name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.EMPLOYEE)
@@ -70,12 +71,12 @@ class AppUser(TenantScoped, Base):
     totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
-class AccessRole(Base):
+class AccessRole(SharedOrTenant, Base):
     """A set of panel permissions plus a data scope. Built-in roles cannot be deleted."""
     __tablename__ = "access_roles"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     key: Mapped[str] = mapped_column(String(60), unique=True, index=True)
-    name: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(80))  # unique per company, checked by the panel
     description: Mapped[str] = mapped_column(String(300), default="")
     permissions: Mapped[list] = mapped_column(JSON, default=list)
     scope_mode: Mapped[str] = mapped_column(String(20), default="assigned")  # all | assigned

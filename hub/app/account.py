@@ -36,7 +36,7 @@ from app.models import AppUser, PasswordResetRequest, PasswordResetToken, Role
 from app.security import (ENROLL, FULL, MFA, PASSWORD, create_access_token, decode_token, get_current_user,
                           ensure_new_password, hash_password, validate_admin_password, verify_password)
 from app.services import audit
-from app.tenancy import set_tenant
+from app.tenancy import ALL_TENANTS, DEFAULT_TENANT_ID, set_tenant
 
 LOGGER = logging.getLogger("caneit.attendance.account")
 router = APIRouter()
@@ -55,11 +55,21 @@ def _aware(value: datetime | None) -> datetime | None:
 
 
 # ------------------------------------------------------------------ helpers
+PANEL_ROLES = (Role.ADMIN, Role.SUPERVISOR)
+
+
 def find_user(db: Session, username: str) -> AppUser | None:
+    """1.0.0 (SaaS): panel users sign in with their e-mail, unique across companies."""
     username = (username or "").strip().lower()
     if not username:
         return None
-    user = db.query(AppUser).filter(func.lower(AppUser.username) == username).first()
+    if "@" in username:
+        matches = db.query(AppUser).filter(func.lower(AppUser.email) == username, AppUser.role.in_(PANEL_ROLES)).limit(2).all()
+        user = matches[0] if len(matches) == 1 else None
+    else:
+        # shortcut: a user name only identifies accounts of the principal company (pre-SaaS installations)
+        user = db.query(AppUser).filter(func.lower(AppUser.username) == username,
+                                        AppUser.tenant_id == DEFAULT_TENANT_ID).first()
     if user is not None:
         set_tenant(db, user.tenant_id)  # what this request writes next (audit, session) belongs to the user's company
     return user
@@ -434,6 +444,17 @@ class CodeAndPasswordIn(BaseModel):
     code: str = Field(min_length=6, max_length=20)
 
 
+def ensure_email_free(db: Session, email: str | None, user_id: int | None = None) -> None:
+    """A panel user's e-mail signs them in, so no two panel accounts share it, in any company."""
+    if not email:
+        return
+    query = db.query(AppUser.id).filter(func.lower(AppUser.email) == email.lower(), AppUser.role.in_(PANEL_ROLES))
+    if user_id is not None:
+        query = query.filter(AppUser.id != user_id)
+    if query.execution_options(**ALL_TENANTS).first():
+        raise HTTPException(409, "Ese correo ya lo usa otra cuenta del panel.")
+
+
 def clean_email(value: str | None) -> str | None:
     value = (value or "").strip()
     if not value:
@@ -487,6 +508,7 @@ def update_profile(payload: ProfileIn, user: AppUser = Depends(get_current_user)
         user.full_name = payload.full_name.strip()
     if payload.email is not None:
         user.email = clean_email(payload.email)
+        ensure_email_free(db, user.email, user.id)
     audit(db, user.id, "account.profile_updated", "user", str(user.id), f"antes={before}; después={(user.full_name, user.email)}")
     db.commit()
     return user_view(db, user)
