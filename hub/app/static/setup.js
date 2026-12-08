@@ -59,7 +59,7 @@
     window.scrollTo(0, 0);
   }
   const card = () => $('setup-card');
-  const nav = (backStep, nextLabel = 'Continuar', skip = null) => `<div class="setup-nav"><div>${backStep ? `<button type="button" class="link-btn" data-back="${backStep}">← Atrás</button>` : ''}</div><div class="right">${skip ? `<button type="button" class="btn btn-secondary" data-skip="${skip}">Omitir por ahora</button>` : ''}<button type="submit" class="btn btn-primary">${nextLabel}</button></div></div>`;
+  const nav = (backStep, nextLabel = 'Continuar', skip = null) => `<div class="setup-nav"><div>${backStep ? `<button type="button" class="link-btn" data-back="${backStep}">Atrás</button>` : ''}</div><div class="right">${skip ? `<button type="button" class="btn btn-secondary" data-skip="${skip}">Omitir por ahora</button>` : ''}<button type="submit" class="btn btn-primary">${nextLabel}</button></div></div>`;
   function bindNav(form) {
     form.querySelector('[data-back]')?.addEventListener('click', e => go(e.target.dataset.back));
     form.querySelector('[data-skip]')?.addEventListener('click', e => go(e.target.dataset.skip));
@@ -71,10 +71,10 @@
   function stepAdmin() {
     if (st.status.admin_exists) return stepLogin();
     if (!st.status.local_request) {
-      card().innerHTML = `<div class="eyebrow">PASO 1 DE 8</div><h2>Abre este asistente en el servidor</h2><p>Por seguridad, la cuenta del administrador solo se crea desde el propio servidor donde instalaste CANE-IT. Entra a ese equipo y abre:</p><ul class="url-list"><li><a href="https://localhost:${st.status.https_port}/setup">https://localhost:${st.status.https_port}/setup</a></li></ul><p>También puedes usar el icono de CANE-IT junto al reloj de Windows → «Abrir panel de administración».</p>`;
+      card().innerHTML = `<div class="eyebrow">Paso 1 de 8</div><h2>Abre este asistente en el servidor</h2><p>Por seguridad, la cuenta del administrador solo se crea desde el propio servidor donde instalaste CANE-IT. Entra a ese equipo y abre:</p><ul class="url-list"><li><a href="https://localhost:${st.status.https_port}/setup">https://localhost:${st.status.https_port}/setup</a></li></ul><p>También puedes usar el icono de CANE-IT junto al reloj de Windows → «Abrir panel de administración».</p>`;
       return;
     }
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 1 DE 8</div><h2>Crea la cuenta del administrador</h2><p>Con esta cuenta entrarás al panel. Por seguridad no se permiten usuarios como «admin» o «root» ni contraseñas que aparezcan en listas de contraseñas filtradas. En el siguiente paso activarás la verificación en dos pasos.</p>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 1 de 8</div><h2>Crea la cuenta del administrador</h2><p>Con esta cuenta entrarás al panel. Por seguridad no se permiten usuarios como «admin» o «root» ni contraseñas que aparezcan en listas de contraseñas filtradas. En el siguiente paso activarás la verificación en dos pasos.</p>
       <div class="form-grid"><div class="field"><label>Nombre completo</label><input name="full_name" required minlength="3" maxlength="160" autocomplete="name" placeholder="Ej. Juan Pérez"></div>
       <div class="field"><label>Usuario</label><input name="username" required minlength="3" maxlength="80" pattern="[A-Za-z0-9_.\\-]+" autocomplete="username" placeholder="Ej. jperez"><small class="field-error" id="user-problems"></small></div>
       <div class="field"><label>Contraseña</label><input name="password" id="pw" type="password" required autocomplete="new-password"><ul class="pw-rules" id="pw-rules">${RULES.map(r => `<li data-rule="${r[0]}">${r[1]}</li>`).join('')}<li data-rule="common">No es común ni filtrada</li></ul><small class="field-error" id="pw-problems"></small></div>
@@ -107,7 +107,7 @@
   }
   function stepLogin() {
     if (st.token) { api('/api/auth/me').then(u => u.role !== 'admin' ? (st.token = null, stepLogin()) : go(u.session_scope === 'enroll' ? 'twofa' : 'company')).catch(() => { st.token = null; sessionStorage.removeItem('attendance_token'); stepLogin(); }); return; }
-    card().innerHTML = `<form id="f"><div class="eyebrow">CONTINUAR CONFIGURACIÓN</div><h2>Inicia sesión como administrador</h2><p>El administrador ya existe. Entra para terminar la configuración.</p>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Continuar configuración</div><h2>Inicia sesión como administrador</h2><p>El administrador ya existe. Entra para terminar la configuración.</p>
       <div class="form-grid"><div class="field"><label>Usuario</label><input name="username" required autocomplete="username"></div><div class="field"><label>Contraseña</label><input name="password" type="password" required autocomplete="current-password"></div></div>${nav(null, 'Entrar')}</form>`;
     const f = $('f');
     f.addEventListener('submit', async e => { e.preventDefault(); try {
@@ -119,7 +119,7 @@
   }
   function askCode() {
     return new Promise((resolve, reject) => {
-      card().innerHTML = `<form id="fc"><div class="eyebrow">CONTINUAR CONFIGURACIÓN</div><h2>Código de verificación</h2><p>Escribe el código de 6 dígitos de tu app de verificación o un código de recuperación.</p>
+      card().innerHTML = `<form id="fc"><div class="eyebrow">Continuar configuración</div><h2>Código de verificación</h2><p>Escribe el código de 6 dígitos de tu app de verificación o un código de recuperación.</p>
         <div class="form-grid"><div class="field"><label>Código</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="9"></div></div>${nav(null, 'Verificar')}</form>`;
       const fc = $('fc'); fc.code.focus();
       fc.addEventListener('submit', e => { e.preventDefault(); resolve(fc.code.value.trim()); });
@@ -128,12 +128,12 @@
 
   // ------------------------------------------------------------ Restaurar en un servidor nuevo (0.7.2)
   function stepRestore() {
-    card().innerHTML = `<form id="f"><div class="eyebrow">RESTAURAR</div><h2>Restaurar un respaldo completo</h2>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Restaurar</div><h2>Restaurar un respaldo completo</h2>
       <p>Usa el archivo <b>.caneitbk</b> que se genera en «Salud y respaldos» (o el respaldo diario completo) y su contraseña. Se restauran empleados, checadas, usuarios, roles, verificación en dos pasos, conexión con BioStar X, certificado y configuración.</p>
       <div class="form-grid"><div class="field full"><label>Archivo de respaldo</label><input name="file" type="file" accept=".caneitbk" required></div>
       <div class="field"><label>Contraseña del respaldo</label><input name="password" type="password" required autocomplete="off"></div></div>
       <div id="restore-out"></div>
-      <div class="setup-nav"><div><button type="button" class="link-btn" id="back-admin">← Crear un administrador nuevo</button></div><div class="right"><button type="submit" class="btn btn-primary">Verificar y restaurar</button></div></div></form>`;
+      <div class="setup-nav"><div><button type="button" class="link-btn" id="back-admin">Crear un administrador nuevo</button></div><div class="right"><button type="submit" class="btn btn-primary">Verificar y restaurar</button></div></div></form>`;
     const f = $('f');
     $('back-admin').addEventListener('click', () => go('admin'));
     f.addEventListener('submit', async e => {
@@ -171,7 +171,7 @@
     const me = await api('/api/auth/me');
     if (me.totp_enabled) { go('company'); return; }
     if (!st.pw) {
-      card().innerHTML = `<form id="f"><div class="eyebrow">PASO 2 DE 8</div><h2>Verificación en dos pasos</h2><p>Confirma tu contraseña para generar el código QR.</p>
+      card().innerHTML = `<form id="f"><div class="eyebrow">Paso 2 de 8</div><h2>Verificación en dos pasos</h2><p>Confirma tu contraseña para generar el código QR.</p>
         <div class="form-grid"><div class="field"><label>Contraseña</label><input name="password" type="password" required autocomplete="current-password"></div></div>${nav(null, 'Continuar')}</form>`;
       $('f').addEventListener('submit', e => { e.preventDefault(); st.pw = $('f').password.value; stepTwofa(); });
       return;
@@ -179,7 +179,7 @@
     let s;
     try { s = await api('/api/account/2fa/setup', {method: 'POST', body: JSON.stringify({current_password: st.pw})}); }
     catch (err) { st.pw = null; toast(err.message, true); return stepTwofa(); }
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 2 DE 8</div><h2>Activa la verificación en dos pasos</h2>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 2 de 8</div><h2>Activa la verificación en dos pasos</h2>
       <p>Es obligatoria para el administrador: además de la contraseña, al entrar se pedirá un código que cambia cada 30 segundos. ${APP_HELP}</p>
       <div class="twofa-grid"><div class="qr-box">${s.qr_svg}</div>
         <div><ol class="steps-list"><li>Abre la app y elige <b>Agregar cuenta → Escanear código QR</b>.</li><li>Escanea el código.</li><li>Escribe el código de 6 dígitos que aparece.</li></ol>
@@ -197,7 +197,7 @@
   }
   function showCodes(codes, username) {
     const text = `CANE-IT Attendance Hub · Códigos de recuperación\nCuenta: ${username}\nGenerados: ${new Date().toLocaleString('es-MX')}\n\nCada código sirve una sola vez.\n\n${codes.join('\n')}\n`;
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 2 DE 8</div><h2>Guarda tus códigos de recuperación</h2>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 2 de 8</div><h2>Guarda tus códigos de recuperación</h2>
       <div class="result-box ok">Verificación en dos pasos activada.</div>
       <p>Si pierdes el teléfono, cada uno de estos códigos te deja entrar o restablecer la contraseña <b>una sola vez</b>. Descárgalos o imprímelos y guárdalos fuera de esta computadora. No se volverán a mostrar.</p>
       <div class="codes-grid">${codes.map(c => `<code>${esc(c)}</code>`).join('')}</div>
@@ -214,7 +214,7 @@
   // ------------------------------------------------------------ 2. Empresa
   async function stepCompany() {
     const b = await api('/api/branding');
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 3 DE 8</div><h2>Datos de la empresa</h2><p>Se muestran en el inicio de sesión, el menú y los reportes. Puedes cambiarlos después.</p>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 3 de 8</div><h2>Datos de la empresa</h2><p>Se muestran en el inicio de sesión, el menú y los reportes. Puedes cambiarlos después.</p>
       <div class="form-grid"><div class="field"><label>Nombre de la empresa</label><input name="company_name" required maxlength="120" value="${esc(b.company_name)}" placeholder="Ej. Industrias del Norte"></div>
       <div class="field"><label>Leyenda</label><input name="tagline" maxlength="120" value="${esc(b.tagline)}"></div>
       <div class="field"><label>Color principal</label><input name="primary_color" type="color" value="${esc(b.primary_color)}"></div>
@@ -254,14 +254,14 @@
   // ------------------------------------------------------------ 3. BioStar X
   async function stepBiostar() {
     const s = await api('/api/admin/integrations/biostar/status').catch(() => ({}));
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 4 DE 8</div><h2>Conexión con BioStar X</h2><p>Los empleados se leen de BioStar X: nunca se capturan dos veces. Usa una cuenta de servicio de BioStar X con permiso para consultar usuarios y eventos.</p>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 4 de 8</div><h2>Conexión con BioStar X</h2><p>Los empleados se leen de BioStar X: nunca se capturan dos veces. Usa una cuenta de servicio de BioStar X con permiso para consultar usuarios y eventos.</p>
       <div class="form-grid"><div class="field full"><label>Dirección del servidor BioStar X</label><input name="base_url" required placeholder="https://192.168.1.50" value="${esc(s.base_url || '')}"></div>
       <div class="field"><label>Usuario de servicio</label><input name="username" required autocomplete="off" value="${esc(s.username || '')}"></div>
       <div class="field"><label>Contraseña</label><input name="password" type="password" autocomplete="new-password" placeholder="${s.password_configured ? '•••••• (guardada)' : ''}"></div>
       <div class="field"><label>ID del grupo de usuarios a sincronizar</label><input name="user_group_id" value="${esc(s.employee_user_group_id || '1')}"><small class="hint">1 = todos los usuarios.</small></div>
       ${s.tls_pinned ? `<p class="hint full">Certificado de BioStar X aprobado · huella <code>${esc(s.tls_pinned.sha256.slice(0, 23))}…</code></p>` : ''}</div>
       <div id="bs-result"></div>
-      <div class="setup-nav"><div><button type="button" class="link-btn" data-back="company">← Atrás</button></div><div class="right"><button type="button" class="btn btn-secondary" data-skip="remote">Omitir por ahora</button><button type="button" class="btn btn-secondary" id="bs-test">Probar conexión</button><button type="submit" class="btn btn-primary">Guardar y continuar</button></div></div></form>`;
+      <div class="setup-nav"><div><button type="button" class="link-btn" data-back="company">Atrás</button></div><div class="right"><button type="button" class="btn btn-secondary" data-skip="remote">Omitir por ahora</button><button type="button" class="btn btn-secondary" id="bs-test">Probar conexión</button><button type="submit" class="btn btn-primary">Guardar y continuar</button></div></div></form>`;
     const f = $('f'); bindNav(f);
     const payload = () => ({base_url: f.base_url.value.trim(), username: f.username.value.trim(), password: f.password.value || null, verify_tls: true, user_group_id: f.user_group_id.value.trim() || '1', user_sync_enabled: true, user_sync_interval_minutes: 15, sync_enabled: false});
     const show = (ok, html) => $('bs-result').innerHTML = `<div class="result-box ${ok ? 'ok' : 'fail'}">${html}</div>`;
@@ -286,7 +286,7 @@
   // ------------------------------------------------------------ 4. Acceso remoto
   async function stepRemote() {
     const [t, m] = await Promise.all([api('/api/admin/system/tunnel').catch(() => ({})), api('/api/admin/system/mobile-address').catch(() => ({}))]);
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 5 DE 8</div><h2>¿Cómo llegarán los celulares?</h2>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 5 de 8</div><h2>¿Cómo llegarán los celulares?</h2>
       <p><b>Dentro de la red de la empresa</b> (Wi-Fi) ya funciona, en:</p><ul class="url-list">${st.status.addresses.filter(a => !a.includes('localhost')).map(a => `<li><a href="${esc(a)}" target="_blank" rel="noopener">${esc(a)}</a></li>`).join('') || '<li>—</li>'}</ul>
       <p><b>Desde cualquier lugar con datos móviles</b>, conecta un Cloudflare Tunnel: no se abren puertos en el router. En Cloudflare entra a <b>Zero Trust → Networks → Tunnels → Create a tunnel</b>, copia el token y pégalo aquí. Después, en «Public Hostname», apunta tu dominio a <code>${esc(t.origin_url || 'http://localhost:8780')}</code>.</p>
       <div class="form-grid"><div class="field full"><label>Token del túnel (opcional) ${t.token_configured ? '<span class="badge green">Configurado</span>' : ''}</label><input name="token" type="password" autocomplete="off" placeholder="eyJhIjoi…"></div>
@@ -315,7 +315,7 @@
     const cfg = await api('/api/admin/system/settings').catch(() => ({}));
     const b = cfg.backups || {};
     const pwSet = b.backup_password && b.backup_password.configured;
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 6 DE 8</div><h2>Respaldos cifrados</h2>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 6 de 8</div><h2>Respaldos cifrados</h2>
       <p>Cada noche CANE-IT crea un <b>respaldo completo cifrado</b> (base de datos, llaves, certificado y configuración). Sin esa contraseña nadie puede abrirlo, ni siquiera CANE-IT: guárdala en un lugar seguro, fuera de este servidor.</p>
       <div class="form-grid"><div class="field full"><label>Contraseña de los respaldos ${pwSet ? '<span class="badge green">Configurada</span>' : ''}</label><input name="password" type="password" autocomplete="new-password" minlength="12" ${pwSet ? 'placeholder="Déjala vacía para conservar la actual"' : 'required'}><small class="hint">Mínimo 12 caracteres.</small></div>
         <div class="field full"><label>Confirmar contraseña</label><input name="confirm" type="password" autocomplete="new-password" minlength="12" ${pwSet ? '' : 'required'}></div>
@@ -338,7 +338,7 @@
   // ------------------------------------------------------------ 5. Licencia
   async function stepLicense() {
     const lic = await api('/api/admin/license');
-    card().innerHTML = `<form id="f"><div class="eyebrow">PASO 7 DE 8</div><h2>Licencia</h2><p>La licencia de CANE-IT es vitalicia y se entrega como archivo, atado a este servidor. Sin licencia funciona en modo demostración con ${esc(lic.seats_allowed)} empleados.</p>
+    card().innerHTML = `<form id="f"><div class="eyebrow">Paso 7 de 8</div><h2>Licencia</h2><p>La licencia de CANE-IT es vitalicia y se entrega como archivo, atado a este servidor. Sin licencia funciona en modo demostración con ${esc(lic.seats_allowed)} empleados.</p>
       <label class="mini-label">ID de este equipo (calculado del hardware)</label>
       <div class="copy-row"><code id="inst-id" class="hw-id">${esc(lic.installation_id)}</code><button type="button" class="btn btn-secondary" id="copy-id">Copiar</button></div>
       <div class="lic-choice"><button type="button" class="btn btn-secondary" id="req-new">Generar código para licencia nueva</button><button type="button" class="link-btn" id="req-rec">¿Ya tenías licencia? Recuperarla en este equipo</button></div>
@@ -372,10 +372,10 @@
   async function stepDone() {
     const [lic, bs] = await Promise.all([api('/api/admin/license'), api('/api/admin/integrations/biostar/status').catch(() => ({}))]);
     const configured = !!(bs.base_url && bs.username && bs.password_configured);
-    card().innerHTML = `<div class="eyebrow">PASO 8 DE 8</div><h2>Todo listo</h2><p>Revisa el resumen. Todo se puede cambiar después en <b>Servicios y configuración</b>.</p>
+    card().innerHTML = `<div class="eyebrow">Paso 8 de 8</div><h2>Todo listo</h2><p>Revisa el resumen. Todo se puede cambiar después en <b>Servicios y configuración</b>.</p>
       <dl class="summary"><dt>BioStar X</dt><dd>${configured ? esc(bs.base_url) : 'Pendiente de configurar'}</dd><dt>Licencia</dt><dd>${esc(lic.message)}</dd><dt>Panel</dt><dd>${st.status.addresses.map(a => esc(a)).join('<br>')}</dd></dl>
       ${configured ? '<div id="sync-box" class="result-box">Sincronizando empleados desde BioStar X…</div>' : ''}
-      <div class="setup-nav"><div><button type="button" class="link-btn" id="back">← Atrás</button></div><div class="right"><button class="btn btn-primary" id="finish">Entrar al panel</button></div></div>`;
+      <div class="setup-nav"><div><button type="button" class="link-btn" id="back">Atrás</button></div><div class="right"><button class="btn btn-primary" id="finish">Entrar al panel</button></div></div>`;
     $('back').addEventListener('click', () => go('license'));
     if (configured) {
       api('/api/admin/biostar/sync', {method: 'POST'})

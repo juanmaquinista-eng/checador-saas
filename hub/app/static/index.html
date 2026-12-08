@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#151c2a">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>CANE-IT | Attendance Hub</title>
   <link rel="stylesheet" href="/static/vendor/leaflet-1.9.4/leaflet.css">
@@ -13,14 +13,13 @@
 <body>
   <div id="login-view" class="login-shell">
     <section class="login-card">
-      <div class="brand-mark">CI</div>
-      <div class="eyebrow"><span data-brand-name>CANE-IT</span> · ATTENDANCE HUB</div>
+      <div class="login-brand"><div class="brand-mark">CI</div><div><strong data-brand-name>CANE-IT</strong>Attendance Hub</div></div>
       <h1>Control de asistencia</h1>
       <p class="muted" data-brand-tagline>Acceso seguro al portal de administración y checadas móviles.</p>
       <form id="login-form" class="form-stack">
         <label>Correo<input id="login-user" autocomplete="username" required placeholder="tu@empresa.com"></label>
         <label>Contraseña<input id="login-pass" type="password" autocomplete="current-password" required placeholder="Tu contraseña"></label>
-        <button class="btn btn-primary btn-block" type="submit">Iniciar sesión <span>→</span></button>
+        <button class="btn btn-primary btn-block" type="submit">Iniciar sesión</button>
       </form>
       <div id="login-error" class="error-text" role="alert"></div>
       <div id="login-step"></div>
@@ -31,37 +30,36 @@
 
   <div id="app-view" class="app-shell hidden">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><div class="brand-mark small">CI</div><div><strong data-brand-name>CANE-IT</strong><small>ATTENDANCE HUB</small></div></div>
-      <div class="workspace-label">ESPACIO DE TRABAJO</div>
+      <div class="brand"><div class="brand-mark small">CI</div><div><strong data-brand-name>CANE-IT</strong><small>Attendance Hub</small></div></div>
       <nav id="navigation">
-        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">◫</span>Resumen</button>
-        <button class="nav-item" data-view="employees"><span class="nav-icon">♙</span>Directorio de empleados</button>
-        <button class="nav-item" data-view="schedules"><span class="nav-icon">◴</span>Grupos y horarios</button>
-        <button class="nav-item" data-view="leaves"><span class="nav-icon">☼</span>Vacaciones y permisos</button>
-        <button class="nav-item" data-view="overtime"><span class="nav-icon">＋</span>Horas extra</button>
-        <button class="nav-item" data-view="geofences"><span class="nav-icon">◎</span>Geocercas</button>
-        <button class="nav-item" data-view="punches"><span class="nav-icon">◷</span>Checadas</button>
-        <button class="nav-item" data-view="reports"><span class="nav-icon">▤</span>Reportes</button>
-        <button class="nav-item" data-view="anomalies"><span class="nav-icon">⚑</span>Alertas de checada</button>
-        <button class="nav-item" data-view="access"><span class="nav-icon">♔</span>Usuarios y roles<span class="nav-count hidden" id="nav-requests"></span></button>
-        <button class="nav-item" data-view="security"><span class="nav-icon">⛨</span>Bitácora de seguridad</button>
-        <button class="nav-item" data-view="system"><span class="nav-icon">♥</span>Salud y respaldos</button>
-        <button class="nav-item" data-view="license"><span class="nav-icon">✦</span>Licencia y teléfonos</button>
-        <button class="nav-item" data-view="integration"><span class="nav-icon">⌘</span>Integración BioStar X</button>
-        <button class="nav-item" data-view="sync"><span class="nav-icon">⇅</span>Cola de eventos</button>
-        <button class="nav-item" data-view="control"><span class="nav-icon">⚙</span>Servicios y configuración</button>
-        <button class="nav-item" data-view="companies"><span class="nav-icon">▦</span>Empresas</button>
+        <button class="nav-item active" data-view="dashboard">Resumen</button>
+        <button class="nav-item" data-view="employees">Directorio de empleados</button>
+        <button class="nav-item" data-view="schedules">Grupos y horarios</button>
+        <button class="nav-item" data-view="leaves">Vacaciones y permisos</button>
+        <button class="nav-item" data-view="overtime">Horas extra</button>
+        <button class="nav-item" data-view="geofences">Geocercas</button>
+        <button class="nav-item" data-view="punches">Checadas</button>
+        <button class="nav-item" data-view="reports">Reportes</button>
+        <button class="nav-item" data-view="anomalies">Alertas de checada</button>
+        <button class="nav-item" data-view="access">Usuarios y roles<span class="nav-count hidden" id="nav-requests"></span></button>
+        <button class="nav-item" data-view="security">Bitácora de seguridad</button>
+        <button class="nav-item" data-view="system">Salud y respaldos</button>
+        <button class="nav-item" data-view="license">Licencia y teléfonos</button>
+        <button class="nav-item" data-view="integration">Integración BioStar X</button>
+        <button class="nav-item" data-view="sync">Cola de eventos</button>
+        <button class="nav-item" data-view="control">Servicios y configuración</button>
+        <button class="nav-item" data-view="companies">Empresas</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="connection"><i></i><span>Middleware operativo</span></div>
-        <button id="logout-btn" class="logout-btn">↪ Cerrar sesión</button>
+        <button id="logout-btn" class="logout-btn">Cerrar sesión</button>
       </div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
         <button id="menu-toggle" class="icon-button" aria-label="Abrir menú">☰</button>
-        <div><div class="eyebrow" id="top-eyebrow">PANEL DE CONTROL</div><h2 id="page-title">Resumen</h2></div>
+        <div><div class="eyebrow hidden" id="top-eyebrow">PANEL DE CONTROL</div><h2 id="page-title">Resumen</h2></div>
         <button class="user-chip" id="user-chip" type="button" title="Mi cuenta"><div class="avatar" id="user-avatar">A</div><div><strong id="user-name">Administrador</strong><small id="user-role">Administrador</small></div></button>
       </header>
       <div class="page-wrap">
@@ -83,7 +81,7 @@
         <section id="view-leaves" class="view hidden"></section>
         <section id="view-overtime" class="view hidden"></section>
       </div>
-      <footer>© 2026 CANE-IT · Control de asistencia móvil<span>Versión 0.9.3</span></footer>
+      <footer>© 2026 CANE-IT, control de asistencia móvil<span>Versión 0.9.3</span></footer>
     </main>
   </div>
   <div id="toast" class="toast" role="status"></div>
