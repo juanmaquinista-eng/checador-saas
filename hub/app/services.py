@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import timedelta
 from app.models import AuditLog, AttendanceAttempt, AppUser, Geofence, Punch, PunchFlag, PunchType, SyncStatus
 from app.biostar_outbox import enqueue_punch
 from app.geo import distance_m, inside_schedule
 from app.config import settings
+from app.tenancy import ALL_TENANTS
 
 
 def audit(db: Session, actor_id: int | None, action: str, entity: str, entity_id: str | None = None, details: str | None = None):
@@ -78,7 +80,17 @@ def evaluate_punch(db: Session, employee: AppUser, payload, remote_addr: str | N
         sync_status=SyncStatus.PENDING if settings.biostar_sync_enabled else SyncStatus.NOT_CONFIGURED,
     )
     db.add(punch)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:  # the same key arrived twice at once (double tap, a retry on a weak signal)
+        db.rollback()
+        previous = (db.query(Punch).filter(Punch.idempotency_key == payload.idempotency_key)
+                    .execution_options(**ALL_TENANTS).first())
+        if previous is None:
+            raise
+        if previous.employee_id == employee.id:
+            return previous, None
+        return None, "La clave de operación ya fue utilizada."
     # Queue entry is committed atomically with the accepted attendance record.
     enqueue_punch(db, punch)
     for kind, detail in detect_anomalies(last, punch) + location_risks(last, punch, payload, channel):

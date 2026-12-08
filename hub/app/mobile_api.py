@@ -353,8 +353,9 @@ def mobile_privacy_accept(auth: tuple[AppUser, MobileSession] = Depends(get_mobi
     return privacy.accept(db, auth[0], "app")
 
 
+# A plain «def»: FastAPI runs it in a worker thread, so a slow database never stalls every other phone.
 @router.post("/api/mobile/v1/punches", dependencies=[Depends(rate_limit)])
-async def mobile_v1_punch(payload: MobilePunchIn, request: Request, auth: tuple[AppUser, MobileSession] = Depends(get_mobile_session), db: Session = Depends(get_db)):
+def mobile_v1_punch(payload: MobilePunchIn, request: Request, auth: tuple[AppUser, MobileSession] = Depends(get_mobile_session), db: Session = Depends(get_db)):
     from app.main import mobile_punch  # same rules as the web flow
     from app.device_keys import punch_message, punch_message_v2, verify
     from app.models import AttendanceAttempt
@@ -420,7 +421,7 @@ async def mobile_v1_punch(payload: MobilePunchIn, request: Request, auth: tuple[
                        device_id=session.device_id)
     request.state.punch_channel = "app"
     try:
-        result = await mobile_punch(punch_in, request, user, db)
+        result = mobile_punch(punch_in, request, user, db)
     except BaseException:
         evidence.erase(file_name)  # a rejected punch keeps no photo
         raise

@@ -91,3 +91,34 @@ def test_each_company_gets_only_its_own_report_with_notes(monkeypatch):
         assert now.status_code == 200 and now.json()["sent_to"] == ["rh@ana.mx", "jefe@ana.mx"]
         xlsx = client.get(f"/api/admin/reports/attendance.xlsx?date_from={MONDAY}&date_to={MONDAY}", headers=a)
         assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
+
+
+def test_slow_work_never_runs_on_the_thread_that_answers_the_phones(monkeypatch):
+    """At 7 a.m. the scheduled reports meet the shift change: building them must not stall the check-ins."""
+    import inspect
+    import threading
+    from app import main, mobile_api
+    assert not inspect.iscoroutinefunction(mobile_api.mobile_v1_punch)
+    assert not inspect.iscoroutinefunction(main.mobile_punch)
+    built_on = []
+    real = report_mail.attendance_report
+
+    def spy(*args, **kwargs):
+        built_on.append(threading.current_thread())
+        return real(*args, **kwargs)
+
+    async def fake_send(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(report_mail, "attendance_report", spy)
+    monkeypatch.setattr("app.notify.send_email", fake_send)
+
+    async def send():
+        loop_thread = threading.current_thread()
+        with SessionLocal() as db:
+            set_tenant(db, 1)
+            await report_mail.send_report(db, MONDAY, MONDAY, ["rh@ejemplo.mx"])
+        return loop_thread
+
+    loop_thread = asyncio.run(send())
+    assert built_on and built_on[0] is not loop_thread

@@ -140,3 +140,57 @@ def test_only_authorized_overtime_is_paid_and_the_company_sets_double_hours():
         assert r.status_code == 200, r.text
         row, _ = monday()
         assert (row["overtime_double_minutes"], row["overtime_triple_minutes"]) == (0, 60)
+
+
+NIGHT = {"tolerance": 10, "days": {str(d): ["22:00", "06:00"] for d in range(5)}}
+
+
+def test_night_shift_belongs_to_the_day_it_starts():
+    from app.schedules import early_minutes, shift_day
+    at = lambda day, hhmm: datetime.combine(day, datetime.strptime(hhmm, "%H:%M").time())  # noqa: E731
+    tuesday = MONDAY + timedelta(days=1)
+    assert shift_day(NIGHT, at(tuesday, "06:05")) == MONDAY  # Monday night's exit
+    assert shift_day(NIGHT, at(tuesday, "00:10")) == MONDAY  # a late entry after midnight
+    assert shift_day(NIGHT, at(tuesday, "21:55")) == tuesday  # Tuesday night's entry
+    assert shift_day(NIGHT, at(MONDAY, "05:00")) == MONDAY  # Sunday night has no shift
+    assert shift_day(WEEK, at(tuesday, "02:00")) == tuesday  # day shifts keep the calendar day
+    mixed = {"days": {"0": ["22:00", "06:00"], "1": ["09:00", "18:00"]}}
+    assert shift_day(mixed, at(tuesday, "07:00")) == MONDAY and shift_day(mixed, at(tuesday, "08:00")) == tuesday
+    assert late_minutes(NIGHT, ("22:00", "06:00"), "00:10") == 130
+    assert late_minutes(NIGHT, ("22:00", "06:00"), "21:50") == 0
+    assert early_minutes(("22:00", "06:00"), "05:30") == 30
+    assert early_minutes(("22:00", "06:00"), "23:30") == 390
+    assert early_minutes(("22:00", "06:00"), "07:00") == 0
+    assert early_minutes(("09:00", "18:00"), "17:00") == 60
+    assert early_minutes(("09:00", "18:00"), "02:00") == 0  # a very long day, not an early exit
+
+
+def test_report_counts_a_night_shift_as_one_working_day():
+    tid, admin, fence = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        h = _login(client, admin, PASSWORD)
+        group = client.post("/api/admin/groups", headers=h, json={"name": "Noche", "schedule": NIGHT}).json()
+        emp = client.post("/api/admin/directory/employees", headers=h, json={"name": "Nora Luna"}).json()
+        client.put(f"/api/admin/directory/employees/{emp['id']}/schedule", headers=h, json={"group_id": group["id"]})
+        tuesday, wednesday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=2)
+        with SessionLocal() as db:
+            set_tenant(db, tid)
+            db.query(BioStarEmployee).filter(BioStarEmployee.biostar_user_id == emp["id"]).update({"schedule_since": MONDAY})
+            user = AppUser(username=f"nora{uuid4().hex[:6]}", full_name="Nora Luna", password_hash="x", role=Role.EMPLOYEE,
+                           biostar_user_id=emp["id"])
+            db.add(user)
+            db.flush()
+            _punch(db, user, fence, MONDAY, "22:00", PunchType.ENTRY)
+            _punch(db, user, fence, tuesday, "06:00", PunchType.EXIT)
+            _punch(db, user, fence, tuesday, "22:30", PunchType.ENTRY)  # 30 min late
+            _punch(db, user, fence, wednesday, "07:00", PunchType.EXIT)  # leaves an hour late, the day after the range
+            db.commit()
+        r = client.get(f"/api/admin/reports/attendance?date_from={MONDAY}&date_to={tuesday}", headers=h)
+        assert r.status_code == 200, r.text
+        rows = {row["date"]: row for row in r.json()["rows"]}
+        assert sorted(rows) == [str(MONDAY), str(tuesday)]
+        monday, tues = rows[str(MONDAY)], rows[str(tuesday)]
+        assert (monday["worked_minutes"], monday["incomplete"], monday["late_minutes"], monday["absent"]) == (480, False, 0, False)
+        assert (monday["first_in"], monday["last_out"], monday["overtime_minutes"]) == ("22:00", "06:00", 0)
+        assert (tues["worked_minutes"], tues["incomplete"], tues["late_minutes"], tues["overtime_minutes"]) == (510, False, 30, 30)

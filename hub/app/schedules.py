@@ -44,13 +44,37 @@ def expected_hours(schedule: dict | None, day: date, holidays: set[date]) -> tup
     return (hours[0], hours[1]) if hours else None
 
 
+def _clock(hhmm: str) -> int:
+    hours, minutes = hhmm.split(":")
+    return int(hours) * 60 + int(minutes)
+
+
+def _gap(earlier: str, later: str) -> int:
+    """Minutes from one clock time to another, the shorter way around midnight (-720..719)."""
+    return (_clock(later) - _clock(earlier) + 720) % 1440 - 720
+
+
 def late_minutes(schedule: dict, expected: tuple[str, str], first_in: str | None) -> int:
-    """Minutes after the start plus tolerance; an entry inside the tolerance is on time (it then counts as 0)."""
+    """Minutes after the start plus tolerance; an entry inside the tolerance is on time (it then counts as 0).
+    A night shift's entry after midnight (22:00 shift, entry 00:10) is 130 minutes late, not 21 hours early."""
     if not first_in:
         return 0
-    start = datetime.strptime(expected[0], "%H:%M")
-    late = int((datetime.strptime(first_in, "%H:%M") - start).total_seconds() // 60)
+    late = _gap(expected[0], first_in)
     return late if late > int(schedule.get("tolerance", 0)) else 0
+
+
+def shift_day(schedule: dict | None, local: datetime) -> date:
+    """The day whose shift an event belongs to. An event early in the morning closes the night shift that began the
+    evening before (22:00-06:00): it counts until halfway to the next start, so 22:00 → 06:00 is one working day."""
+    day = local.date()
+    days_ = (schedule or {}).get("days") or {}
+    night = days_.get(str((day - timedelta(days=1)).weekday()))
+    if not night or night[1] > night[0]:
+        return day
+    end = _clock(night[1])
+    own = days_.get(str(day.weekday()))
+    next_start = max(end, _clock(own[0]) if own else _clock(night[0]))
+    return day - timedelta(days=1) if local.hour * 60 + local.minute < (end + next_start) // 2 else day
 
 
 def schedule_of(employee: BioStarEmployee | None, groups: dict[int, StaffGroup]) -> dict | None:
@@ -396,12 +420,8 @@ def put_rules(payload: dict, staff: AppUser = Depends(require_perm("attendance.e
 
 
 def early_minutes(expected: tuple[str, str], last_out: str | None) -> int:
-    """Minutes the exit came before the scheduled end."""
-    # shortcut: shifts that end after midnight are skipped; handle them when night shifts need this rule
-    if not last_out or expected[1] < expected[0]:
-        return 0
-    gap = datetime.strptime(expected[1], "%H:%M") - datetime.strptime(last_out, "%H:%M")
-    return max(0, int(gap.total_seconds() // 60))
+    """Minutes the exit came before the scheduled end (a night shift's 23:30 exit is 6.5 h before its 06:00 end)."""
+    return max(0, _gap(last_out, expected[1])) if last_out else 0
 
 
 # ------------------------------------------------------------------ waived penalties and comments

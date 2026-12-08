@@ -263,7 +263,7 @@ async def periodic_maintenance():
             if local_now.hour == settings.backup_hour and last_daily != local_now.date():
                 last_daily = local_now.date()
                 await daily_backup_step()
-                LOGGER.info("Retención de privacidad: %s", _privacy.apply_retention_all_companies())
+                LOGGER.info("Retención de privacidad: %s", await asyncio.to_thread(_privacy.apply_retention_all_companies))
                 from app.security import prune_revoked
                 prune_revoked(db)
         except Exception:
@@ -1005,7 +1005,7 @@ def punch_flags(punch: Punch):
 
 
 @app.post("/api/mobile/punch")
-async def mobile_punch(payload: PunchIn, request: Request, user: AppUser = Depends(get_current_user), db: Session = Depends(get_db)):
+def mobile_punch(payload: PunchIn, request: Request, user: AppUser = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.role == Role.ADMIN:
         raise HTTPException(403, "Las cuentas administrativas no registran asistencia de empleado.")
 

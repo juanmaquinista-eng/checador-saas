@@ -170,3 +170,39 @@ def test_when_not_required_unsigned_punch_passes_but_is_marked(client, monkeypat
     tokens, _ = _phone(client)
     response = _punch(client, tokens)
     assert response.status_code == 200 and "device_auth_missing" in response.json()["flags"]
+
+
+def test_two_taps_arriving_at_once_save_one_punch(client):
+    """Punches now run in parallel threads: the second copy of a key that wins the race returns the first punch."""
+    from datetime import datetime, timezone
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+    from app.models import PunchType
+    key = ec.generate_private_key(ec.SECP256R1())
+    tokens, _ = _phone(client, key)
+    idem = f"k-{uuid4().hex}"
+    raced = []
+
+    def other_tap_first(session, *_):  # the twin request commits between our duplicate check and our insert
+        if raced or not any(isinstance(o, Punch) for o in session.new):
+            return
+        raced.append(True)
+        with SessionLocal() as other:
+            other.add(Punch(employee_id=tokens["profile"]["id"], geofence_id=tokens["profile"]["geofences"][0]["id"],
+                            punch_type=PunchType.ENTRY, recorded_at=datetime.now(timezone.utc), latitude=28.70001,
+                            longitude=-106.10001, accuracy_m=6, distance_m=1, idempotency_key=idem))
+            other.commit()
+
+    event.listen(Session, "before_flush", other_tap_first)
+    try:
+        def same_key(body):
+            body["idempotency_key"] = idem
+            message = punch_message(_sid(tokens["access_token"]), idem, "entry", 28.70001, -106.10001)
+            body["device_signature"] = base64.b64encode(key.sign(message, ec.ECDSA(hashes.SHA256()))).decode()
+        response = _punch(client, tokens, key, tamper=same_key)
+    finally:
+        event.remove(Session, "before_flush", other_tap_first)
+    assert raced and response.status_code == 200, response.text
+    with SessionLocal() as db:
+        saved = db.query(Punch).filter(Punch.idempotency_key == idem).all()
+    assert len(saved) == 1 and response.json()["id"] == saved[0].id
