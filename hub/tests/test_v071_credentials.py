@@ -44,6 +44,8 @@ def fresh(tmp_path, monkeypatch):
     account.forget_totp_steps()
     engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
+    from app.migrations import run_migrations
+    run_migrations(engine)  # as at startup: creates the principal company
     Fresh = sessionmaker(bind=engine)
 
     def override():

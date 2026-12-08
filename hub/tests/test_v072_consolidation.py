@@ -205,7 +205,7 @@ def test_session_that_escaped_revocation_still_dies_on_version_check(client, pho
 def test_biostar_deactivation_ends_phone_sessions(client, phone):
     from app.biostar_sync import revoke_inactive_mobile_access
     with SessionLocal() as db:
-        emp = db.get(BioStarEmployee, f"M{phone.tag}")
+        emp = db.get(BioStarEmployee, (1, f"M{phone.tag}"))
         emp.disabled = True
         revoke_inactive_mobile_access(db)
         db.commit()

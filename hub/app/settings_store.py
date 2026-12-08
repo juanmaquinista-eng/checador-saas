@@ -58,6 +58,8 @@ EDITABLE = {name for fields in GROUPS.values() for name in fields}
 # 1.0.0 (SaaS): what each company sets for itself. Everything else is the platform's, set by the principal company.
 TENANT_FIELDS = {"app_timezone", *GROUPS["rules"], *GROUPS["privacy"],
                  "mobile_invite_hours", "mobile_password_login", "mobile_require_device_auth"}
+# Stored per company too, but only the platform writes them (each company's own BioStar X connection).
+PLATFORM_COMPANY_FIELDS = set(GROUPS["biostar"])
 PLATFORM_ONLY = "Esta opción la administra el proveedor del servicio."
 
 
@@ -136,10 +138,10 @@ def _load_company_values(db: Session) -> None:
     TENANT_OVERRIDES.clear()
     for row in db.query(AppSetting).filter(AppSetting.key.like("t%:" + PREFIX + "%")).all():
         company, _, name = row.key.partition(":" + PREFIX)
-        if name not in TENANT_FIELDS or not company[1:].isdigit():
+        if name not in TENANT_FIELDS | PLATFORM_COMPANY_FIELDS or not company[1:].isdigit():
             continue
         try:
-            value = json.loads(row.value)
+            value = decrypt(row.value) if name in SECRET_FIELDS else json.loads(row.value)
             TENANT_OVERRIDES.setdefault(int(company[1:]), {})[name] = getattr(_validated({name: value}), name)
         except (SettingsError, ValueError) as exc:
             LOGGER.error("Valor de configuración de la empresa %s ignorado (%s): %s", company, name, exc)
@@ -163,13 +165,15 @@ def load_overrides(db: Session) -> int:
         return applied
 
 
-def save(db: Session, values: dict[str, Any], *, actor_id: int | None, action: str = "settings.updated") -> list[str]:
-    """Validate and persist values. Blank secrets keep the current secret. Returns changed fields."""
+def save(db: Session, values: dict[str, Any], *, actor_id: int | None, action: str = "settings.updated",
+         platform: bool = False) -> list[str]:
+    """Validate and persist values. Blank secrets keep the current secret. Returns changed fields.
+    ``platform``: the caller is the platform administrator setting a company's BioStar X connection."""
     unknown = set(values) - EDITABLE
     if unknown:
         raise SettingsError(f"Campos no editables: {', '.join(sorted(unknown))}.")
     company = _company(tenant_of(db))
-    if company and set(values) - TENANT_FIELDS:
+    if company and set(values) - TENANT_FIELDS - (PLATFORM_COMPANY_FIELDS if platform else set()):
         raise SettingsError(PLATFORM_ONLY)
     clean = {k: v for k, v in values.items() if not (k in SECRET_FIELDS and v in (None, ""))}
     own = TENANT_OVERRIDES.get(company, {}) if company else {}

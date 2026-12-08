@@ -176,6 +176,62 @@ def _m0008_users_and_roles_per_company(conn: Connection) -> None:
             conn.execute(text("ALTER TABLE access_roles DROP CONSTRAINT IF EXISTS access_roles_name_key"))
 
 
+def _m0009_own_directory(conn: Connection) -> None:
+    """Employees added in the panel, and BioStar X switched on per company (on for the principal company)."""
+    from app.tenancy import DEFAULT_TENANT_ID
+    _add_columns(conn, {"biostar_employees": [("source", "VARCHAR(10) NOT NULL DEFAULT 'biostar'")],
+                        "tenants": [("biostar_enabled", "BOOLEAN NOT NULL DEFAULT " + ("0" if conn.dialect.name == "sqlite" else "FALSE"))]})
+    if "tenants" in set(inspect(conn).get_table_names()):
+        conn.execute(text("UPDATE tenants SET biostar_enabled = :yes WHERE id = :id"), {"yes": True, "id": DEFAULT_TENANT_ID})
+
+
+def _rebuild_sqlite_table(conn: Connection, table: str) -> None:
+    """SQLite cannot change a primary key: copy the rows into the table as the model defines it now."""
+    from app import models  # noqa: F401  (register tables)
+    from app.db import Base
+    model = Base.metadata.tables[table]
+    columns = [c["name"] for c in inspect(conn).get_columns(table) if c["name"] in model.c]
+    for index in inspect(conn).get_indexes(table):
+        conn.execute(text(f'DROP INDEX IF EXISTS "{index["name"]}"'))
+    conn.execute(text(f"ALTER TABLE {table} RENAME TO {table}_old"))
+    model.create(conn)
+    names = ", ".join(columns)
+    conn.execute(text(f"INSERT INTO {table} ({names}) SELECT {names} FROM {table}_old"))
+    conn.execute(text(f"DROP TABLE {table}_old"))
+
+
+def _m0010_biostar_per_company(conn: Connection) -> None:
+    """Each company connects its own BioStar X: user and event ids only need to be unique inside a company."""
+    from app.tenancy import DEFAULT_TENANT_ID
+    tables = set(inspect(conn).get_table_names())
+    postgres = conn.dialect.name == "postgresql"
+    if "app_users" in tables and conn.execute(text(
+            "SELECT 1 FROM app_users WHERE biostar_user_id IS NOT NULL GROUP BY tenant_id, biostar_user_id HAVING COUNT(*) > 1")).first():
+        raise MigrationDeferred("Hay empleados vinculados a más de una cuenta local; resuélvelos en el panel.")
+    for table, key in (("biostar_employees", "biostar_user_id"), ("biostar_events", "event_id")):
+        if table not in tables:
+            continue
+        pk = inspect(conn).get_pk_constraint(table)
+        if "tenant_id" in pk["constrained_columns"]:
+            continue  # created by create_all with the new key
+        if postgres:
+            conn.execute(text(f'ALTER TABLE {table} DROP CONSTRAINT "{pk["name"]}"'))
+            conn.execute(text(f"ALTER TABLE {table} ADD PRIMARY KEY (tenant_id, {key})"))
+        else:
+            _rebuild_sqlite_table(conn, table)
+    if "app_users" in tables:
+        conn.execute(text(f"DROP INDEX IF EXISTS {UNIQUE_BIOSTAR_LINK_INDEX}"))
+        conn.execute(text("DROP INDEX IF EXISTS ix_app_users_biostar_user_id"))
+        if postgres:
+            conn.execute(text("ALTER TABLE app_users DROP CONSTRAINT IF EXISTS app_users_biostar_user_id_key"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_app_users_biostar_user_id ON app_users (biostar_user_id)"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_app_users_tenant_biostar ON app_users (tenant_id, biostar_user_id)"))
+    ref = " REFERENCES tenants (id)" if postgres else ""
+    _add_columns(conn, {"biostar_event_cursor": [("tenant_id", f"INTEGER NOT NULL DEFAULT {DEFAULT_TENANT_ID}{ref}")]})
+    if "biostar_event_cursor" in tables:
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_biostar_event_cursor_tenant_id ON biostar_event_cursor (tenant_id)"))
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -185,6 +241,8 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0006", "Llave del teléfono para firmar checadas con huella, rostro o PIN", _m0006_device_keys),
     ("0007", "Varias empresas en una instalación: los datos actuales pasan a la empresa principal", _m0007_tenants),
     ("0008", "Usuarios y roles personalizados por empresa", _m0008_users_and_roles_per_company),
+    ("0009", "Directorio de empleados propio; BioStar X opcional por empresa", _m0009_own_directory),
+    ("0010", "Cada empresa con su propio BioStar X", _m0010_biostar_per_company),
 ]
 
 

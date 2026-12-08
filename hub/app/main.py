@@ -19,18 +19,20 @@ from app.biostar_config import (BioStarConnectionInput, save_connection_settings
 from pydantic import BaseModel, Field, ValidationError
 from fastapi.concurrency import run_in_threadpool
 from app.db import Base, engine, get_db, SessionLocal
-from app.models import AppUser, Role, Geofence, Punch, PunchType, SyncStatus, AttendanceAttempt, AuditLog, BioStarEmployee, MobileAccessPolicy, BioStarSyncRun, EventOutbox
+from app.models import AppUser, Role, Geofence, Punch, PunchType, SyncStatus, AttendanceAttempt, AuditLog, BioStarEmployee, MobileAccessPolicy, BioStarSyncRun, EventOutbox, Tenant
 from app.schemas import LoginIn, UserCreate, UserOut, GeofenceIn, GeofenceOut, PunchIn, TokenOut, MobileAccountProvisionIn, MobileAccessUpdateIn
 from app.security import hash_password, verify_password, create_access_token, get_current_user, require_admin, validate_admin_password, ensure_new_password, require_confirmation
 from app.credential_policy import ensure_username
 from app.account import close_sessions
 from app.services import audit, evaluate_punch
 from app.biostar import BioStarClient, BioStarError, get_tna_key
-from app.biostar_sync import synchronize_directory, source_employee_status
+from app.biostar_sync import directory_entry, synchronize_directory, source_employee_status
 from app.biostar_outbox import (bootstrap_legacy_outbox, process_outbox_cycle, outbox_summary, outbox_item_view, reconcile_item, requeue_item, ACCEPTED, UNCERTAIN, VERIFIED, FAILED, DUPLICATE_REVIEW, QUEUED, RETRY, PROCESSING)
-from app.migrations import run_migrations, find_duplicate_biostar_links
+from app.migrations import run_migrations
 from app.config import current_tenant
-from app.tenancy import DEFAULT_TENANT_ID, set_tenant, tenant_from_bearer
+from app.tenancy import ACTING_HEADER, DEFAULT_TENANT_ID, acting_company, set_tenant, tenant_from_bearer, tenant_of
+from app.directory import router as directory_router
+from app.platform_admin import router as platform_router
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -124,74 +126,83 @@ async def lifespan(application: FastAPI):
                 pass
 
 
-async def periodic_biostar_directory_sync():
-    """Periodic, read-only sync; reacts to connection settings changed in the GUI."""
-    next_run = None
-    previous_signature = None
-    while True:
-        await asyncio.sleep(2)
-        configured = bool(settings.biostar_base_url and settings.biostar_username and settings.biostar_password)
-        enabled = bool(settings.biostar_user_sync_enabled and configured)
-        signature = (settings.biostar_base_url, settings.biostar_username, settings.biostar_user_sync_enabled, settings.biostar_user_sync_interval_minutes)
-        if not enabled:
-            next_run = None
-            previous_signature = signature
-            continue
-        if signature != previous_signature or next_run is None:
-            next_run = asyncio.get_running_loop().time() + settings.biostar_user_sync_interval_minutes * 60
-            previous_signature = signature
-        if asyncio.get_running_loop().time() < next_run:
-            continue
+def _biostar_companies() -> list[int]:
+    """Active companies the platform switched BioStar X on for; each one has its own connection."""
+    with SessionLocal() as db:
+        return [tid for (tid,) in db.query(Tenant.id).filter(Tenant.biostar_enabled.is_(True), Tenant.active.is_(True))]
+
+
+async def _for_each_biostar_company(work) -> None:
+    """Run ``work(db)`` once per company, with that company's settings and data, one failure not stopping the rest."""
+    for tid in _biostar_companies():
+        token = current_tenant.set(tid)
         db = SessionLocal()
-        set_tenant(db, DEFAULT_TENANT_ID)  # shortcut: BioStar X serves only the principal company until each company gets its own connector
+        set_tenant(db, tid)
         try:
-            result = await synchronize_directory(db, actor_id=None, trigger="scheduled")
-            LOGGER.info("Directorio BioStar X sincronizado: %s", result)
-        except Exception as exc:
-            LOGGER.exception("Falló la sincronización periódica de empleados: %s", exc)
+            await work(db)
+        except Exception:
+            LOGGER.exception("Error en el trabajo de BioStar X de la empresa %s.", tid)
             db.rollback()
         finally:
             db.close()
-        next_run = asyncio.get_running_loop().time() + settings.biostar_user_sync_interval_minutes * 60
+            current_tenant.reset(token)
+
+
+def _biostar_configured() -> bool:
+    return bool(settings.biostar_base_url and settings.biostar_username and settings.biostar_password)
+
+
+async def periodic_biostar_directory_sync():
+    """Periodic, read-only sync per company; reacts to connection settings changed in the GUI."""
+    next_runs: dict[int, tuple] = {}  # company -> (settings signature, loop time of its next run)
+
+    async def tick(db: Session):
+        tid = tenant_of(db)
+        if not (settings.biostar_user_sync_enabled and _biostar_configured()):
+            next_runs.pop(tid, None)
+            return
+        now = asyncio.get_running_loop().time()
+        interval = settings.biostar_user_sync_interval_minutes * 60
+        signature = (settings.biostar_base_url, settings.biostar_username, settings.biostar_user_sync_enabled, interval)
+        if tid not in next_runs or next_runs[tid][0] != signature:
+            next_runs[tid] = (signature, now + interval)
+        if now < next_runs[tid][1]:
+            return
+        next_runs[tid] = (signature, now + interval)
+        result = await synchronize_directory(db, actor_id=None, trigger="scheduled")
+        LOGGER.info("Directorio BioStar X de la empresa %s sincronizado: %s", tid, result)
+
+    while True:
+        await asyncio.sleep(2)
+        await _for_each_biostar_company(tick)
 
 
 async def periodic_biostar_outbox_sync():
-    """Persistent queue worker; it activates after connection settings are saved."""
+    """Persistent queue worker per company; it activates after the company's connection settings are saved."""
+    async def tick(db: Session):
+        if _biostar_configured() and settings.biostar_virtual_device_id:
+            result = await process_outbox_cycle(db)
+            if any(result.values()):
+                LOGGER.info("Cola BioStar X de la empresa %s procesada: %s", tenant_of(db), result)
+
     while True:
-        if settings.biostar_base_url and settings.biostar_username and settings.biostar_password and settings.biostar_virtual_device_id:
-            db = SessionLocal()
-            set_tenant(db, DEFAULT_TENANT_ID)  # shortcut: BioStar X serves only the principal company until each company gets its own connector
-            try:
-                result = await process_outbox_cycle(db)
-                if any(result.values()):
-                    LOGGER.info("Cola BioStar X procesada: %s", result)
-            except Exception:
-                LOGGER.exception("Error inesperado del worker de eventos BioStar X.")
-                db.rollback()
-            finally:
-                db.close()
+        await _for_each_biostar_company(tick)
         await asyncio.sleep(settings.biostar_outbox_interval_seconds)
 
 
-
-
 async def periodic_biostar_event_sync():
-    """Incremental read of BioStar X events (physical readers + mobile) for reports."""
+    """Incremental read of BioStar X events (physical readers + mobile) for reports, per company."""
     from app.biostar_events import synchronize_events
+
+    async def tick(db: Session):
+        if settings.biostar_event_sync_enabled and _biostar_configured():
+            result = await synchronize_events(db)
+            if result.get("stored"):
+                LOGGER.info("Eventos BioStar X de la empresa %s leídos: %s", tenant_of(db), result)
+
     await asyncio.sleep(10)
     while True:
-        if settings.biostar_event_sync_enabled and settings.biostar_base_url and settings.biostar_username and settings.biostar_password:
-            db = SessionLocal()
-            set_tenant(db, DEFAULT_TENANT_ID)  # shortcut: BioStar X serves only the principal company until each company gets its own connector
-            try:
-                result = await synchronize_events(db)
-                if result.get("stored"):
-                    LOGGER.info("Eventos BioStar X leídos: %s", result)
-            except Exception as exc:
-                LOGGER.warning("No se pudieron leer eventos de BioStar X: %s", exc)
-                db.rollback()
-            finally:
-                db.close()
+        await _for_each_biostar_company(tick)
         await asyncio.sleep(max(1, settings.biostar_event_sync_interval_minutes) * 60)
 
 
@@ -278,6 +289,8 @@ app.include_router(system_router)
 app.include_router(_account.router)
 app.include_router(access_router)
 app.include_router(security_log_router)
+app.include_router(directory_router)
+app.include_router(platform_router)
 
 
 from app.netpolicy import (_on_local_listener, _loopback, PROXY_MARKS, client_ip, _is_https, TUNNEL_PREFIXES,  # noqa: E402
@@ -296,7 +309,8 @@ async def security_headers(request: Request, call_next):
     request_id = new_request_id(request.headers.get("x-request-id"))
     token = REQUEST_ID.set(request_id)
     ip_token = CLIENT_IP.set(client_ip(request))
-    tenant_token = current_tenant.set(tenant_from_bearer(request.headers.get("authorization")))
+    tid = tenant_from_bearer(request.headers.get("authorization"))
+    tenant_token = current_tenant.set(acting_company(request.url.path, request.headers.get(ACTING_HEADER), tid) or tid)
     try:
         response = await _security_headers(request, call_next)
     finally:
@@ -308,8 +322,10 @@ async def security_headers(request: Request, call_next):
 
 
 # 1.0.0 (SaaS): server, license, backups and the BioStar X connection belong to the platform (the principal company).
-PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/integrations/biostar",
-                  "/api/admin/biostar/sync", "/api/admin/biostar/pending-removals")
+# A company's own BioStar X is guarded by permissions instead: configuring it needs «integration.edit» (platform only),
+# seeing and syncing it needs the permissions the platform grants when it switches BioStar X on for the company.
+PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/platform",
+                  "/api/admin/branding")  # shortcut: one brand for the whole service; per-company logos come with signup
 COMPANY_SYSTEM_PATHS = ("/api/admin/system/settings",)  # filtered per company in settings_store
 
 
@@ -329,7 +345,7 @@ async def _security_headers(request: Request, call_next):
         )
         return response
 
-    if _platform_only(request.url.path) and current_tenant.get() not in (None, DEFAULT_TENANT_ID):
+    if _platform_only(request.url.path) and tenant_from_bearer(request.headers.get("authorization")) not in (None, DEFAULT_TENANT_ID):
         return JSONResponse(status_code=403, content={"detail": "Esta sección la administra el proveedor del servicio."},
                             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
@@ -599,6 +615,7 @@ def _employee_directory_row(employee: BioStarEmployee, local_user: AppUser | Non
     access_status = _effective_mobile_access_status(employee, local_user, policy, set(active_fences))
     return {
         "biostar_user_id": employee.biostar_user_id,
+        "source": employee.source,
         "name": employee.name,
         "email": employee.email,
         "phone": employee.phone,
@@ -748,7 +765,7 @@ def list_biostar_sync_runs(limit: int = 20, _: AppUser = Depends(require_perm("e
 @app.post("/api/admin/biostar/employees/{biostar_user_id}/mobile-account", status_code=201)
 async def provision_mobile_account(biostar_user_id: str, payload: MobileAccountProvisionIn, admin: AppUser = Depends(require_perm("employees.create")), db: Session = Depends(get_db)):
     ensure_in_scope(db, admin, biostar_user_id, manage=True, permission="employees.create")
-    source = db.get(BioStarEmployee, biostar_user_id)
+    source = directory_entry(db, biostar_user_id)
     if not source:
         raise HTTPException(404, "El empleado no está en el directorio local. Ejecuta primero la sincronización con BioStar X.")
     existing_link = db.query(AppUser).filter(AppUser.biostar_user_id == biostar_user_id).first()
@@ -798,7 +815,7 @@ async def provision_mobile_account(biostar_user_id: str, payload: MobileAccountP
 @app.put("/api/admin/biostar/employees/{biostar_user_id}/mobile-access")
 def update_mobile_access(biostar_user_id: str, payload: MobileAccessUpdateIn, admin: AppUser = Depends(require_perm("employees.edit")), db: Session = Depends(get_db)):
     ensure_in_scope(db, admin, biostar_user_id, manage=True)
-    source = db.get(BioStarEmployee, biostar_user_id)
+    source = directory_entry(db, biostar_user_id)
     if not source:
         raise HTTPException(404, "El empleado no está sincronizado desde BioStar X.")
     user = db.query(AppUser).filter(AppUser.biostar_user_id == biostar_user_id, AppUser.role == Role.EMPLOYEE).first()
@@ -1001,7 +1018,7 @@ async def mobile_punch(payload: PunchIn, request: Request, user: AppUser = Depen
     if not licensing.within_seats(db, user.id, license_status):
         reject_policy(f"La licencia cubre {license_status.seats_allowed} empleados con checada móvil y hay "
                       f"{license_status.seats_used} habilitados. Pide a tu administrador ampliar la licencia.")
-    source = db.get(BioStarEmployee, user.biostar_user_id) if user.biostar_user_id else None
+    source = directory_entry(db, user.biostar_user_id)
     if source is None:
         reject_policy("El empleado no está en el directorio sincronizado de BioStar X.")
     source_status = source_employee_status(source, now)
@@ -1161,8 +1178,9 @@ def biostar_status(_: AppUser = Depends(require_perm("integration.view")), db: S
         "employee_sync_enabled": settings.biostar_user_sync_enabled,
         "employee_sync_interval_minutes": settings.biostar_user_sync_interval_minutes,
         "employee_user_group_id": settings.biostar_user_group_id,
-        "employee_directory_count": db.query(BioStarEmployee).count(),
-        "duplicate_employee_links": find_duplicate_biostar_links(engine),
+        "employee_directory_count": db.query(BioStarEmployee).filter(BioStarEmployee.source == "biostar").count(),
+        "duplicate_employee_links": [{"biostar_user_id": uid, "accounts": n} for uid, n in db.query(AppUser.biostar_user_id, func.count())
+                                     .filter(AppUser.biostar_user_id.is_not(None)).group_by(AppUser.biostar_user_id).having(func.count() > 1)],
         "last_employee_sync": None if not last_run else {"status": last_run.status, "trigger": last_run.trigger, "started_at": _iso(last_run.started_at), "finished_at": _iso(last_run.finished_at), "total": last_run.total},
         "virtual_device_id": settings.biostar_virtual_device_id,
         "device_group_id": settings.biostar_device_group_id,
@@ -1186,7 +1204,7 @@ def biostar_status(_: AppUser = Depends(require_perm("integration.view")), db: S
 def save_biostar_connection(payload: dict, admin: AppUser = Depends(require_perm("integration.edit")), db: Session = Depends(get_db)):
     try:
         config_input = BioStarConnectionInput(**payload)
-        saved = save_connection_settings(config_input, actor_id=admin.id)
+        saved = save_connection_settings(config_input, db, actor_id=admin.id)
     except ValidationError as exc:
         detail = exc.errors()[0].get("msg", "La configuración de BioStar X no es válida.") if exc.errors() else "La configuración de BioStar X no es válida."
         raise HTTPException(422, detail.replace("Value error, ", ""))
@@ -1247,7 +1265,7 @@ async def biostar_certificate_trust(payload: BioStarCertIn, admin: AppUser = Dep
         # The certificate changed between the review and the approval: never trust something nobody saw.
         raise HTTPException(409, "El certificado que presenta BioStar X cambió desde que lo revisaste. Vuelve a revisarlo antes de confiar en él.")
     try:
-        settings_store.save(db, {"biostar_tls_cert_pem": info["pem"], "biostar_verify_tls": True}, actor_id=admin.id, action="biostar.certificate.trusted")
+        settings_store.save(db, {"biostar_tls_cert_pem": info["pem"], "biostar_verify_tls": True}, actor_id=admin.id, action="biostar.certificate.trusted", platform=True)
     except settings_store.SettingsError as exc:
         raise HTTPException(422, str(exc))
     audit(db, admin.id, "biostar.certificate.trusted", "integration", "biostar",
@@ -1259,7 +1277,7 @@ async def biostar_certificate_trust(payload: BioStarCertIn, admin: AppUser = Dep
 @app.delete("/api/admin/integrations/biostar/certificate")
 def biostar_certificate_forget(admin: AppUser = Depends(require_perm("integration.edit")), db: Session = Depends(get_db)):
     from app import settings_store
-    settings_store.save(db, {"biostar_tls_cert_pem": ""}, actor_id=admin.id, action="biostar.certificate.forgotten")
+    settings_store.save(db, {"biostar_tls_cert_pem": ""}, actor_id=admin.id, action="biostar.certificate.forgotten", platform=True)
     audit(db, admin.id, "biostar.certificate.forgotten", "integration", "biostar", "")
     db.commit()
     return {"trusted": False}

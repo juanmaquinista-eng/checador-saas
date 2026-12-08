@@ -43,6 +43,7 @@ from app import licensing
 from app.config import settings
 from app.db import get_db
 from app.models import AppUser, BioStarEmployee, MobileEnrollment, MobileSession, Role
+from app.biostar_sync import directory_entry
 from app.permissions import require_perm
 from app.scopes import ensure_in_scope
 from app.services import audit
@@ -189,7 +190,7 @@ def _company(db: Session) -> str:
 def employee_email(db: Session, user: AppUser) -> str | None:
     if user.email:
         return user.email
-    source = db.get(BioStarEmployee, user.biostar_user_id) if user.biostar_user_id else None
+    source = directory_entry(db, user.biostar_user_id)
     email = (source.email or "").strip() if source else ""
     return email if "@" in email and "." in email.split("@")[-1] else None
 

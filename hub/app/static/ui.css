@@ -240,3 +240,4 @@ button.user-chip:hover{background:#eef2f8}
 .photo-modal .helper{margin-top:12px;line-height:1.6}
 .btn-photo{padding:6px 10px;font-size:12px}
 .evidence-summary{margin-top:10px;font-size:var(--fs-xs);color:var(--hint)}
+.form-grid>.full{grid-column:1/-1}

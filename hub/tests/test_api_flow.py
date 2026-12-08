@@ -129,7 +129,7 @@ def test_end_to_end_mobile_punch_and_rejection():
         assert len(attempts.json()) >= 1
 
         with SessionLocal() as db:
-            source = db.get(BioStarEmployee, pilot_bid)
+            source = db.get(BioStarEmployee, (1, pilot_bid))
             source.disabled = True
             db.commit()
         denied_disabled_source = client.post('/api/mobile/punch', headers=employee_headers, json={

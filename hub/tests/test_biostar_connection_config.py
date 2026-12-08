@@ -105,11 +105,11 @@ def test_blank_password_preserves_existing_service_password(monkeypatch, tmp_pat
         settings.biostar_password = "Existing-Service-Password"
         monkeypatch.setattr(config_module, "ENV_FILE_PATH", tmp_path / ".env")
         model = BioStarConnectionInput(**valid_payload(password=""))
-        save_connection_settings(model)
         from app.db import SessionLocal
         from app import settings_store
         db = SessionLocal()
         try:
+            save_connection_settings(model, db)
             assert settings_store.stored_values(db)["biostar_password"] == "Existing-Service-Password"
         finally:
             db.close()
