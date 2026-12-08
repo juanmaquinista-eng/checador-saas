@@ -369,7 +369,7 @@ def test_migration_0005_adds_columns_to_old_databases(tmp_path):
         for v in ("0001", "0002", "0003", "0004"):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:v, 'x', '2026-01-01', '0.8.3')"), {"v": v})
     result = run_migrations(engine)
-    assert result["applied"] == ["0005", "0006", "0007", "0008", "0009", "0010"]
+    assert result["applied"] == ["0005", "0006", "0007", "0008", "0009", "0010", "0011"]
     columns = {c["name"] for c in inspect(engine).get_columns("mobile_sessions")}
     assert {"refresh_generation", "prev_refresh_hash", "latest_seen", "app_version", "enrollment_id"} <= columns
     with engine.connect() as conn:

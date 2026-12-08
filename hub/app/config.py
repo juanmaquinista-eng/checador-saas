@@ -206,6 +206,8 @@ class Settings(BaseSettings):
     # Reglas de checada (0.5.0)
     punch_sequence_enforced: bool = True
     shift_max_hours: int = 16
+    # 1.0.0: authorized overtime of a week paid double up to these hours, triple beyond (Mexican LFT: 9)
+    overtime_double_hours_week: int = Field(default=9, ge=0, le=60)
     anomaly_max_speed_kmh: float = 150.0
     anomaly_min_distance_m: float = 1000.0
 

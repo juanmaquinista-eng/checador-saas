@@ -33,6 +33,7 @@ from app.config import current_tenant
 from app.tenancy import ACTING_HEADER, DEFAULT_TENANT_ID, acting_company, set_tenant, tenant_from_bearer, tenant_of
 from app.directory import router as directory_router
 from app.platform_admin import router as platform_router
+from app.schedules import router as schedules_router
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -291,6 +292,7 @@ app.include_router(access_router)
 app.include_router(security_log_router)
 app.include_router(directory_router)
 app.include_router(platform_router)
+app.include_router(schedules_router)
 
 
 from app.netpolicy import (_on_local_listener, _loopback, PROXY_MARKS, client_ip, _is_https, TUNNEL_PREFIXES,  # noqa: E402
@@ -616,6 +618,8 @@ def _employee_directory_row(employee: BioStarEmployee, local_user: AppUser | Non
     return {
         "biostar_user_id": employee.biostar_user_id,
         "source": employee.source,
+        "group_id": employee.group_id,
+        "schedule": employee.schedule,
         "name": employee.name,
         "email": employee.email,
         "phone": employee.phone,

@@ -1,6 +1,6 @@
 import enum
-from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, false
+from datetime import date, datetime, timezone
+from sqlalchemy import Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 from app.tenancy import DEFAULT_TENANT_ID, SharedOrTenant, TenantScoped
@@ -184,6 +184,51 @@ class GeocodeCache(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class StaffGroup(TenantScoped, Base):
+    """A group of staff that shares a schedule (see app.schedules for its format)."""
+    __tablename__ = "staff_groups"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_staff_groups_tenant_name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    schedule: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Holiday(TenantScoped, Base):
+    """A day off for the whole company: nobody is expected to work, so nobody is absent."""
+    __tablename__ = "holidays"
+    __table_args__ = (UniqueConstraint("tenant_id", "day", name="uq_holidays_tenant_day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+
+
+class OvertimeAuthorization(TenantScoped, Base):
+    """Overtime someone approved for one person and day; only approved overtime is paid."""
+    __tablename__ = "overtime_authorizations"
+    __table_args__ = (UniqueConstraint("tenant_id", "biostar_user_id", "day", name="uq_overtime_tenant_person_day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    biostar_user_id: Mapped[str] = mapped_column(String(80), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    minutes: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Leave(TenantScoped, Base):
+    """Vacation, paid or unpaid leave, or sick leave: those days are justified, never absences."""
+    __tablename__ = "leaves"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    biostar_user_id: Mapped[str] = mapped_column(String(80), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    start: Mapped[date] = mapped_column(Date, index=True)
+    end: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class BioStarEmployee(TenantScoped, Base):
     """The employee directory: a mirror of BioStar X (source «biostar») or people added in the panel (source «local»,
     ids that start with «L-»). The sync never touches local rows."""
@@ -192,6 +237,10 @@ class BioStarEmployee(TenantScoped, Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), primary_key=True, default=DEFAULT_TENANT_ID)
     biostar_user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     source: Mapped[str] = mapped_column(String(10), default="biostar", nullable=False)
+    # 1.0.0: working hours. Its own schedule wins over its group's; absences count from schedule_since on.
+    group_id: Mapped[int | None] = mapped_column(ForeignKey("staff_groups.id"), nullable=True, index=True)
+    schedule: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    schedule_since: Mapped[date | None] = mapped_column(Date, nullable=True)
     name: Mapped[str] = mapped_column(String(160), index=True)
     email: Mapped[str | None] = mapped_column(String(180), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(60), nullable=True)

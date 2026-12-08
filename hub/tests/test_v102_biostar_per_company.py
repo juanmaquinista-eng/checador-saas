@@ -97,7 +97,7 @@ def test_migration_0010_keeps_the_directory_of_old_databases(tmp_path):
         conn.execute(text("CREATE TABLE schema_migrations (version VARCHAR(40) PRIMARY KEY, description VARCHAR(200), applied_at DATETIME, app_version VARCHAR(20))"))
         for v in ("0001", "0002", "0003", "0004", "0005", "0006"):
             conn.execute(text("INSERT INTO schema_migrations VALUES (:v, 'x', '2026-01-01', '0.9.3')"), {"v": v})
-    assert run_migrations(engine)["applied"][-1] == "0010"
+    assert "0010" in run_migrations(engine)["applied"]
     assert inspect(engine).get_pk_constraint("biostar_employees")["constrained_columns"] == ["tenant_id", "biostar_user_id"]
     with engine.connect() as conn:
         assert conn.execute(text("SELECT tenant_id, biostar_user_id, name, source FROM biostar_employees")).one() == (1, "5", "Antigua", "biostar")
