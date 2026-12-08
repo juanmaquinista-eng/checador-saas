@@ -36,7 +36,8 @@ def test_admin_password_has_maximum_length():
     assert any("128" in item for item in validate_admin_password("A" + "b" * 127 + "1!"))
 
 
-def test_settings_decodes_bootstrap_password_and_name_from_base64():
+def test_settings_decodes_bootstrap_password_and_name_from_base64(monkeypatch):
+    monkeypatch.delenv("BOOTSTRAP_ADMIN_PASSWORD", raising=False)
     encoded = base64.b64encode("CANEIT2026!".encode("utf-8")).decode("ascii")
     full_name = base64.b64encode("Toño Cano García".encode("utf-8")).decode("ascii")
     settings = Settings(
