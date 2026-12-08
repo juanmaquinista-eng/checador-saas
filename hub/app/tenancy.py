@@ -65,6 +65,18 @@ def tenant_from_bearer(authorization: str | None) -> int | None:
     return tid if isinstance(tid, int) else None
 
 
+# The platform administrator configures and syncs a client company's BioStar X by naming it in this header.
+ACTING_HEADER = "x-caneit-company"
+ACTING_PATHS = ("/api/admin/integrations/biostar", "/api/admin/biostar/sync", "/api/admin/biostar/pending-removals")
+
+
+def acting_company(path: str, header: str | None, token_tenant: int | None) -> int | None:
+    """The company named in the header, when the platform's own user may act for it on this path; else None."""
+    if header and header.isdigit() and token_tenant == DEFAULT_TENANT_ID and path.startswith(ACTING_PATHS):
+        return int(header)
+    return None
+
+
 @event.listens_for(Session, "do_orm_execute")
 def _only_this_tenant(state: ORMExecuteState) -> None:
     tenant_id = state.session.info.get(_KEY)

@@ -57,10 +57,13 @@
       } catch { holder.querySelector('#confirm-error').textContent = 'No hay conexión con el servidor.'; }
     });
   });
+  const ACTING_PATHS = ['/api/admin/integrations/biostar', '/api/admin/biostar/sync', '/api/admin/biostar/pending-removals'];
   const api = async (path, options={}, retried=false) => {
     const headers = new Headers(options.headers || {});
     if (state.token) headers.set('Authorization', `Bearer ${state.token}`);
     if (confirmToken && Date.now() < confirmUntil) headers.set('X-CANEIT-Confirm', confirmToken);
+    // 1.0.0: the platform administrator configuring a client company's BioStar X (the server only accepts it on these paths)
+    if (state.acting && ACTING_PATHS.some(p => path.startsWith(p))) headers.set('X-CANEIT-Company', String(state.acting.id));
     if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type','application/json');
     const response = await fetch(path, {...options, headers});
     if (response.status === 428 && !retried) {
@@ -82,7 +85,7 @@
   const badge = (status) => { const map={synced:['Verificado en BioStar X','green'],pending:['Pendiente','amber'],failed:['Error','red'],uncertain:['Revisar','red'],not_configured:['Local','gray']}; const v=map[status]||[status,'gray']; return `<span class="badge ${v[1]}">${v[0]}</span>`; };
   const punchLabel = (type) => ({entry:'Entrada',exit:'Salida',break_start:'Inicio de comida',break_end:'Regreso de comida'}[type]||type);
 
-  window.CaneIT = { api, toast, esc, dateFmt, state, can, initials, afterLogin: (data) => afterLogin(data), logout: (show) => logout(show), refreshUser: () => refreshUser(), reloadView: () => navigate(state.view) };
+  window.CaneIT = { api, toast, esc, dateFmt, state, can, initials, afterLogin: (data) => afterLogin(data), logout: (show) => logout(show), refreshUser: () => refreshUser(), reloadView: () => navigate(state.view), go: (view) => navigate(view) };
   function showLogin(){ $('login-view').classList.remove('hidden'); $('app-view').classList.add('hidden'); }
   function showApp(){ $('login-view').classList.add('hidden'); $('app-view').classList.remove('hidden'); $('user-name').textContent=state.user.full_name; $('user-role').textContent=state.user.role_name||'Empleado'; $('user-avatar').textContent=initials(state.user.full_name); document.querySelectorAll('#navigation [data-view]').forEach(el=>el.classList.toggle('hidden',!canView(el.dataset.view))); if(window.CaneITAccess)window.CaneITAccess.badge(); }
   async function refreshUser(){ state.user=await api('/api/auth/me'); showApp(); return state.user; }
@@ -122,6 +125,7 @@
 
   async function navigate(view){
     if(!titles[view] || !canView(view)) view=firstView();
+    if(view!=='integration') state.acting=null;
     state.view=view;
     if((location.hash||'').slice(1)!==view)history.replaceState(null,'',`#${view}`);
     document.querySelectorAll('.view').forEach(el=>el.classList.add('hidden'));
@@ -546,7 +550,7 @@
       ['Aceptados sin verificar',summary.accepted_unverified,'blue'],['Verificados',summary.verified,'green'],
       ['Resultado incierto',summary.uncertain,'red'],['Fallidos',summary.failed,'red'],['Revisión manual',summary.duplicate_review,'red']
     ];
-    $('view-sync').innerHTML=`<div class="page-heading"><div><h3>Cola de transferencia BioStar X</h3><p>Registro persistente, envío por lotes y conciliación de eventos importados.</p></div><div class="actions"><button id="process-outbox" class="btn btn-primary">Procesar cola ahora</button><button id="refresh-outbox" class="btn btn-secondary">Actualizar</button></div></div><div class="stats-grid sync-stats">${cards.map(c=>stat(c[0],c[1],c[0]==='Verificados'?'Confirmados mediante /api/events/search':'Eventos en estado '+c[0].toLowerCase(),'⇅')).join('')}</div><div class="sync-card"><h4>Cómo se interpreta el estado</h4><p><b>Aceptado</b> significa que BioStar X respondió correctamente a la importación. <b>Verificado</b> significa que el evento también apareció en la búsqueda de eventos. <b>Resultado incierto</b> significa que el servidor pudo haber recibido el evento, pero no confirmó la respuesta; no se reenvía automáticamente para evitar duplicados.</p><p>La cola guarda la checada en CANE-IT antes de transferirla. La disponibilidad de BioStar X no bloquea el registro del empleado.</p><p><b>Licenciamiento:</b> la importación requiere la licencia Event Log API. La búsqueda de eventos permite conciliar los registros. Los dispositivos virtuales no pueden seleccionarse como dispositivos de la configuración nativa de Time &amp; Attendance; CANE-IT conserva el cálculo maestro de asistencia.</p></div><div class="table-card"><div class="table-toolbar"><h4>Eventos de asistencia</h4><div class="employee-toolbar"><select id="outbox-filter" class="search-input"><option value="all">Todos los estados</option><option value="queued">En cola</option><option value="retry">Reintento programado</option><option value="accepted">Aceptado sin verificar</option><option value="uncertain">Resultado incierto</option><option value="verified">Verificado</option><option value="failed">Error permanente</option><option value="duplicate_review">Posible duplicado</option></select><input id="outbox-search" class="search-input" placeholder="Buscar empleado o ID BioStar X…"></div></div><div class="table-scroll"><table><thead><tr><th>Fecha de checada</th><th>Empleado</th><th>ID BioStar</th><th>Movimiento</th><th>Estado</th><th>Intentos</th><th>Último mensaje</th><th>Acciones</th></tr></thead><tbody id="outbox-rows">${rows.map(r=>outboxRow(r,pill)).join('')||'<tr><td colspan="8" class="empty">Todavía no hay eventos en la cola.</td></tr>'}</tbody></table></div></div><div class="helper">La conciliación usa POST /api/events/search con filtros de dispositivo virtual, usuario y ventana UTC. El estado verificado confirma presencia en los registros de eventos de BioStar X; no implica por sí solo procesamiento en los cálculos nativos de Time & Attendance.</div>`;
+    $('view-sync').innerHTML=`<div class="page-heading"><div><h3>Cola de transferencia BioStar X</h3><p>Registro persistente, envío por lotes y conciliación de eventos importados.</p></div><div class="actions">${can('integration.edit')?'<button id="process-outbox" class="btn btn-primary">Procesar cola ahora</button>':''}<button id="refresh-outbox" class="btn btn-secondary">Actualizar</button></div></div><div class="stats-grid sync-stats">${cards.map(c=>stat(c[0],c[1],c[0]==='Verificados'?'Confirmados mediante /api/events/search':'Eventos en estado '+c[0].toLowerCase(),'⇅')).join('')}</div><div class="sync-card"><h4>Cómo se interpreta el estado</h4><p><b>Aceptado</b> significa que BioStar X respondió correctamente a la importación. <b>Verificado</b> significa que el evento también apareció en la búsqueda de eventos. <b>Resultado incierto</b> significa que el servidor pudo haber recibido el evento, pero no confirmó la respuesta; no se reenvía automáticamente para evitar duplicados.</p><p>La cola guarda la checada en CANE-IT antes de transferirla. La disponibilidad de BioStar X no bloquea el registro del empleado.</p><p><b>Licenciamiento:</b> la importación requiere la licencia Event Log API. La búsqueda de eventos permite conciliar los registros. Los dispositivos virtuales no pueden seleccionarse como dispositivos de la configuración nativa de Time &amp; Attendance; CANE-IT conserva el cálculo maestro de asistencia.</p></div><div class="table-card"><div class="table-toolbar"><h4>Eventos de asistencia</h4><div class="employee-toolbar"><select id="outbox-filter" class="search-input"><option value="all">Todos los estados</option><option value="queued">En cola</option><option value="retry">Reintento programado</option><option value="accepted">Aceptado sin verificar</option><option value="uncertain">Resultado incierto</option><option value="verified">Verificado</option><option value="failed">Error permanente</option><option value="duplicate_review">Posible duplicado</option></select><input id="outbox-search" class="search-input" placeholder="Buscar empleado o ID BioStar X…"></div></div><div class="table-scroll"><table><thead><tr><th>Fecha de checada</th><th>Empleado</th><th>ID BioStar</th><th>Movimiento</th><th>Estado</th><th>Intentos</th><th>Último mensaje</th><th>Acciones</th></tr></thead><tbody id="outbox-rows">${rows.map(r=>outboxRow(r,pill)).join('')||'<tr><td colspan="8" class="empty">Todavía no hay eventos en la cola.</td></tr>'}</tbody></table></div></div><div class="helper">La conciliación usa POST /api/events/search con filtros de dispositivo virtual, usuario y ventana UTC. El estado verificado confirma presencia en los registros de eventos de BioStar X; no implica por sí solo procesamiento en los cálculos nativos de Time & Attendance.</div>`;
     const attachActions=()=>{
       $('outbox-rows').querySelectorAll('[data-outbox-action]').forEach(btn=>btn.addEventListener('click',async()=>{
         const id=Number(btn.dataset.id),action=btn.dataset.outboxAction;btn.disabled=true;
@@ -574,24 +578,25 @@
       catch(err){toast(err.message,true);}
     });
     $('outbox-search').addEventListener('input',e=>{const q=e.target.value.toLocaleLowerCase('es-MX');$('outbox-rows').querySelectorAll('tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLocaleLowerCase('es-MX').includes(q)));});
-    $('process-outbox').addEventListener('click',async()=>{const b=$('process-outbox');b.disabled=true;b.textContent='Procesando…';try{const result=await api('/api/admin/integrations/biostar/outbox/process',{method:'POST'});toast(`${result.message} Enviados: ${result.processed.sent}; verificados: ${result.processed.verified}; inciertos: ${result.processed.uncertain}.`);await renderSyncQueue();}catch(err){toast(err.message,true);}finally{const current=$('process-outbox');if(current){current.disabled=false;current.textContent='Procesar cola ahora';}}});
+    $('process-outbox')?.addEventListener('click',async()=>{const b=$('process-outbox');b.disabled=true;b.textContent='Procesando…';try{const result=await api('/api/admin/integrations/biostar/outbox/process',{method:'POST'});toast(`${result.message} Enviados: ${result.processed.sent}; verificados: ${result.processed.verified}; inciertos: ${result.processed.uncertain}.`);await renderSyncQueue();}catch(err){toast(err.message,true);}finally{const current=$('process-outbox');if(current){current.disabled=false;current.textContent='Procesar cola ahora';}}});
   }
 
   function outboxRow(r,pill){
     const label=punchLabel(r.punch_type);
     let actions='';
-    if(['accepted','uncertain','duplicate_review'].includes(r.status))actions+=`<button class="btn btn-secondary" data-outbox-action="reconcile" data-id="${r.id}">Verificar</button>`;
-    if(['failed','retry','uncertain','accepted','duplicate_review'].includes(r.status))actions+=`<button class="btn btn-secondary" data-outbox-action="retry" data-id="${r.id}">Reencolar</button>`;
+    const edit=can('integration.edit');
+    if(edit&&['accepted','uncertain','duplicate_review'].includes(r.status))actions+=`<button class="btn btn-secondary" data-outbox-action="reconcile" data-id="${r.id}">Verificar</button>`;
+    if(edit&&['failed','retry','uncertain','accepted','duplicate_review'].includes(r.status))actions+=`<button class="btn btn-secondary" data-outbox-action="retry" data-id="${r.id}">Reencolar</button>`;
     return `<tr><td>${dateFmt(r.recorded_at)}</td><td>${esc(r.employee_name)}</td><td>${esc(r.biostar_user_id||'—')}</td><td>${esc(label||'—')}</td><td>${pill(r.status)}</td><td>${r.attempts} envío(s) · ${r.verification_attempts} consulta(s)</td><td class="outbox-message">${esc(r.last_error||r.response_message||'—')}</td><td class="outbox-actions">${actions||'—'}</td></tr>`;
   }
 
   async function renderIntegration(){
     const s=await api('/api/admin/integrations/biostar/status');
-    const tna=s.tna_keys||{};
+    const tna=s.tna_keys||{};const edit=can('integration.edit');
     $('view-integration').innerHTML=`
       <div class="page-heading">
-        <div><h3>Conexión con Suprema BioStar X</h3><p>Configura desde aquí la dirección del servidor, la cuenta de servicio, TLS y los módulos de sincronización.</p></div>
-        <div class="actions"><button id="go-employee-directory" class="btn btn-secondary">Abrir directorio</button><button id="go-event-queue" class="btn btn-secondary">Cola de eventos</button></div>
+        <div><h3>${state.acting?`BioStar X de ${esc(state.acting.name)}`:'Conexión con Suprema BioStar X'}</h3><p>${!edit?'Estado de la conexión de tu empresa con BioStar X. La configura tu proveedor del servicio.':state.acting?'Lo que guardes aquí solo aplica a esta empresa. Su personal ve el estado y puede sincronizar, pero no cambiar la conexión.':'Configura desde aquí la dirección del servidor, la cuenta de servicio, TLS y los módulos de sincronización.'}</p></div>
+        <div class="actions">${state.acting?'<button id="back-companies" class="btn btn-secondary">Volver a Empresas</button>':'<button id="go-employee-directory" class="btn btn-secondary">Abrir directorio</button><button id="go-event-queue" class="btn btn-secondary">Cola de eventos</button>'}</div>
       </div>
       <div class="stats-grid bio-config-stats">
         <div class="stat-card"><div class="stat-top">Estado de conexión<span class="stat-icon">⇄</span></div><div class="stat-value" style="font-size:18px">${s.configured?'<span class="badge green">Configurada</span>':'<span class="badge amber">Pendiente</span>'}</div><div class="stat-note">${s.base_url?esc(s.base_url):'Sin servidor configurado'}</div></div>
@@ -600,7 +605,7 @@
         <div class="stat-card"><div class="stat-top">Verificación TLS<span class="stat-icon">▣</span></div><div class="stat-value" style="font-size:18px">${!s.tls_verification?'<span class="badge red">Desactivada</span>':s.tls_pinned?'<span class="badge green">Certificado aprobado</span>':'<span class="badge green">Activa</span>'}</div><div class="stat-note">${s.tls_pinned?'Solo se acepta el certificado aprobado':'Validación del certificado HTTPS'}</div></div>
       </div>
       <div class="biostar-config-layout">
-        <form id="biostar-connection-form" class="form-card">
+        <form id="biostar-connection-form" class="form-card${edit?'':' hidden'}">
           <div class="integration-section-heading"><div><h4>1. Conexión al servidor BioStar X</h4><p>Introduce el servidor donde está instalado BioStar X y una cuenta de servicio con permiso de lectura del directorio.</p></div><span class="badge ${s.configured?'green':'amber'}">${s.configured?'Configuración existente':'Requiere configuración'}</span></div>
           <div class="form-grid">
             <div class="field full"><label for="biostar-base-url">Dirección del servidor (URL base)</label><input id="biostar-base-url" name="base_url" type="url" required maxlength="300" placeholder="https://127.0.0.1" value="${esc(s.base_url||'')}"><small>La del «Public Access Port (Unified Gateway)» de BioStar X: <code>https://127.0.0.1</code> si está en este mismo equipo, o <code>https://192.168.1.50</code>. Agrega <code>:puerto</code> solo si no es 443. No agregues /api.</small></div>
@@ -643,7 +648,7 @@
           <div class="sync-card"><h4>Directorio maestro y T&amp;A</h4><p>La consulta de empleados utiliza <code>POST /api/v2/users/search</code>. CANE-IT no modifica credenciales biométricas, tarjetas, PIN ni permisos de puertas.</p><p>Los eventos se guardan primero en CANE-IT. Los dispositivos virtuales permiten importar y consultar eventos, pero no se seleccionan como dispositivos para el motor nativo de T&amp;A. CANE-IT mantiene sus propios cálculos de asistencia.</p></div>
         </div>
       </div>
-      <form id="virtual-form" class="form-card virtual-device-form"><h4>Crear dispositivo virtual en BioStar X</h4><div class="form-grid"><div class="field"><label>ID del dispositivo virtual</label><input type="number" name="device_id" min="100001" max="999999" required value="${s.virtual_device_id||''}" placeholder="100001"></div><div class="field"><label>ID del grupo de dispositivos</label><input type="number" name="device_group_id" min="1" required value="${s.device_group_id||''}" placeholder="1"></div><div class="field full"><label>Nombre</label><input name="name" maxlength="80" value="CANE-IT Mobile Attendance"></div></div><div class="form-actions"><button class="btn btn-secondary" type="submit">Crear en BioStar X</button></div><div class="helper">Guarda primero la conexión y prueba sus credenciales. Esta acción crea un dispositivo virtual en Suprema; no modifica empleados ni sus permisos físicos.</div></form>`;
+      <form id="virtual-form" class="form-card virtual-device-form${edit?'':' hidden'}"><h4>Crear dispositivo virtual en BioStar X</h4><div class="form-grid"><div class="field"><label>ID del dispositivo virtual</label><input type="number" name="device_id" min="100001" max="999999" required value="${s.virtual_device_id||''}" placeholder="100001"></div><div class="field"><label>ID del grupo de dispositivos</label><input type="number" name="device_group_id" min="1" required value="${s.device_group_id||''}" placeholder="1"></div><div class="field full"><label>Nombre</label><input name="name" maxlength="80" value="CANE-IT Mobile Attendance"></div></div><div class="form-actions"><button class="btn btn-secondary" type="submit">Crear en BioStar X</button></div><div class="helper">Guarda primero la conexión y prueba sus credenciales. Esta acción crea un dispositivo virtual en Suprema; no modifica empleados ni sus permisos físicos.</div></form>`;
 
     const collectConnectionForm=()=>({
       base_url:$('biostar-base-url').value.trim(),
@@ -659,8 +664,9 @@
       device_group_id:$('biostar-device-group').value?Number($('biostar-device-group').value):null,
       tna_keys:{entry:$('biostar-tna-entry').value.trim()||null,exit:$('biostar-tna-exit').value.trim()||null,break_start:$('biostar-tna-break-start').value.trim()||null,break_end:$('biostar-tna-break-end').value.trim()||null}
     });
-    $('go-employee-directory').addEventListener('click',()=>navigate('employees'));
-    $('go-event-queue').addEventListener('click',()=>navigate('sync'));
+    $('go-employee-directory')?.addEventListener('click',()=>navigate('employees'));
+    $('go-event-queue')?.addEventListener('click',()=>navigate('sync'));
+    $('back-companies')?.addEventListener('click',()=>navigate('companies'));
     $('biostar-connection-form').addEventListener('submit',async e=>{
       e.preventDefault();const b=$('save-biostar-config');b.disabled=true;b.textContent='Guardando…';
       try{

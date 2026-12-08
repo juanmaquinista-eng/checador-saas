@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
-from app.tenancy import SharedOrTenant, TenantScoped
+from app.tenancy import DEFAULT_TENANT_ID, SharedOrTenant, TenantScoped
 
 
 def utcnow():
@@ -44,14 +44,15 @@ class Tenant(Base):
 
 class AppUser(TenantScoped, Base):
     __tablename__ = "app_users"
-    __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_app_users_tenant_username"),)
+    __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_app_users_tenant_username"),
+                      UniqueConstraint("tenant_id", "biostar_user_id", name="uq_app_users_tenant_biostar"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     username: Mapped[str] = mapped_column(String(80), index=True)
     full_name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.EMPLOYEE)
-    # A BioStar X user can be linked to at most one local account (no duplicates).
-    biostar_user_id: Mapped[str | None] = mapped_column(String(80), nullable=True, unique=True, index=True)
+    # A directory entry can be linked to at most one local account of its company (no duplicates).
+    biostar_user_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     punches: Mapped[list["Punch"]] = relationship(back_populates="employee")
@@ -187,6 +188,8 @@ class BioStarEmployee(TenantScoped, Base):
     """The employee directory: a mirror of BioStar X (source «biostar») or people added in the panel (source «local»,
     ids that start with «L-»). The sync never touches local rows."""
     __tablename__ = "biostar_employees"
+    # 1.0.0: each company has its own BioStar X, so the same user id can exist once per company
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), primary_key=True, default=DEFAULT_TENANT_ID)
     biostar_user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     source: Mapped[str] = mapped_column(String(10), default="biostar", nullable=False)
     name: Mapped[str] = mapped_column(String(160), index=True)
@@ -281,6 +284,7 @@ class LicenseState(Base):
 class BioStarEvent(TenantScoped, Base):
     """Read-only local copy of BioStar X attendance events (any device)."""
     __tablename__ = "biostar_events"
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), primary_key=True, default=DEFAULT_TENANT_ID)
     event_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     biostar_user_id: Mapped[str] = mapped_column(String(80), index=True)
@@ -292,7 +296,7 @@ class BioStarEvent(TenantScoped, Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class BioStarEventCursor(Base):
+class BioStarEventCursor(TenantScoped, Base):
     __tablename__ = "biostar_event_cursor"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     last_occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

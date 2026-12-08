@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import AppUser, BioStarEmployee
+from app.biostar_sync import directory_entry
 from app.permissions import require_perm
 from app.services import audit
 
@@ -83,7 +84,7 @@ def create_employee(payload: EmployeeIn, staff: AppUser = Depends(require_perm("
 @router.put("/employees/{employee_id}")
 def update_employee(employee_id: str, payload: EmployeeIn, staff: AppUser = Depends(require_perm("employees.edit")),
                     db: Session = Depends(get_db)):
-    row = db.get(BioStarEmployee, employee_id)
+    row = directory_entry(db, employee_id)
     if row is None:
         raise HTTPException(404, "Empleado no encontrado.")
     if row.source != "local":

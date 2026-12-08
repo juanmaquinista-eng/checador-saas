@@ -9,8 +9,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
-from app.models import AppUser, Role
-from app.tenancy import ensure_company_active, set_tenant
+from app.models import AppUser, Role, Tenant
+from app.tenancy import ACTING_HEADER, acting_company, ensure_company_active, set_tenant
 
 password_hash = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 bearer = HTTPBearer(auto_error=False)
@@ -132,8 +132,14 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
     if credentials is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Autenticación requerida.")
     user, payload = decode_token(credentials.credentials, db)
-    set_tenant(db, user.tenant_id)  # from here on this request only sees the user's company
     ensure_company_active(db, user.tenant_id)
+    header = request.headers.get(ACTING_HEADER)
+    acting = acting_company(request.url.path, header, user.tenant_id)
+    if header:
+        company = db.get(Tenant, acting) if acting and user.role == Role.ADMIN else None
+        if company is None or not company.biostar_enabled:
+            raise HTTPException(status_code=403, detail="Solo el administrador de la plataforma configura BioStar X de una empresa que lo tenga activado.")
+    set_tenant(db, acting or user.tenant_id)  # from here on this request only sees that company
     scope = payload.get("scope", FULL)
     if scope == MFA:
         raise HTTPException(status_code=401, detail="Falta el código de verificación en dos pasos.")

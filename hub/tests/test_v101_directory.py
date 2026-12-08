@@ -61,8 +61,8 @@ def test_biostar_sync_never_touches_panel_employees(monkeypatch):
                     BioStarEmployee(biostar_user_id="L-0000000001", source="local", name="Alta en el panel", expired=False)])
         db.commit()
         assert asyncio.run(synchronize_directory(db, actor_id=None))["removed"] == 1
-        assert db.get(BioStarEmployee, "E-2").disabled is True
-        assert db.get(BioStarEmployee, "L-0000000001").disabled is False
+        assert db.get(BioStarEmployee, (1, "E-2")).disabled is True
+        assert db.get(BioStarEmployee, (1, "L-0000000001")).disabled is False
 
 
 def test_companies_without_biostar_do_not_see_it_nor_the_license(client):

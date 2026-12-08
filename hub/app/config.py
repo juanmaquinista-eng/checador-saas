@@ -470,9 +470,13 @@ def normalize_public_url(value: str) -> str:
 
 def _tenant_value(self, name: str):
     if name[0] != "_" and _SHARED and self is _SHARED[0]:
-        values = TENANT_OVERRIDES.get(current_tenant.get())
-        if values and name in values:
-            return values[name]
+        tenant = current_tenant.get()
+        if tenant not in (None, 1):  # 1 = the principal company, whose values are the shared ones
+            values = TENANT_OVERRIDES.get(tenant, {})
+            if name in values:
+                return values[name]
+            if name.startswith("biostar_"):  # a company never falls back to the platform's BioStar X
+                return type(self).model_fields[name].default
     return BaseSettings.__getattribute__(self, name)
 
 

@@ -102,7 +102,7 @@ def _store(db: Session, rows: list[dict[str, Any]], codes: set[int]) -> tuple[in
         event = normalize_event(raw, codes)
         if not event:
             continue
-        existing = db.get(BioStarEvent, event["event_id"])
+        existing = db.query(BioStarEvent).filter(BioStarEvent.event_id == event["event_id"]).first()  # ids repeat across companies
         if existing:
             for key, value in event.items():
                 setattr(existing, key, value)

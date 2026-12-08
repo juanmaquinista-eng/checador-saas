@@ -181,15 +181,9 @@ def runtime_configuration_payload(payload: BioStarConnectionInput) -> dict[str, 
     return {"candidate": candidate, "password": password}
 
 
-def apply_runtime_configuration(candidate: Settings) -> None:
-    """Update the shared Settings instance used across the running app/modules."""
-    settings.__dict__.update(candidate.__dict__)
-
-
-def save_connection_settings(payload: BioStarConnectionInput, *, actor_id: int | None = None) -> dict[str, Any]:
-    """Persist the BioStar X connection in the database (encrypted password) and apply it live."""
+def save_connection_settings(payload: BioStarConnectionInput, db, *, actor_id: int | None = None) -> dict[str, Any]:
+    """Persist the BioStar X connection of the session's company (encrypted password); it applies live."""
     from app import settings_store
-    from app.db import SessionLocal
 
     result = runtime_configuration_payload(payload)
     candidate: Settings = result["candidate"]
@@ -198,12 +192,8 @@ def save_connection_settings(payload: BioStarConnectionInput, *, actor_id: int |
         "biostar_user_group_id", "biostar_user_sync_enabled", "biostar_user_sync_interval_minutes",
         "biostar_sync_enabled", "biostar_virtual_device_id", "biostar_device_group_id", "biostar_tna_keys_json",
     )}
-    db = SessionLocal()
     try:
-        settings_store.save(db, values, actor_id=actor_id, action="biostar.config.saved")
+        settings_store.save(db, values, actor_id=actor_id, action="biostar.config.saved", platform=True)
     except settings_store.SettingsError as exc:
         raise RuntimeError(f"No se pudo guardar la configuración de BioStar X: {exc}") from exc
-    finally:
-        db.close()
-    apply_runtime_configuration(candidate)
     return {"configured": True, "base_url": candidate.biostar_base_url, "username": candidate.biostar_username}

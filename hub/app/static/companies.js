@@ -14,7 +14,7 @@
         <td><code>${esc(c.slug)}</code></td><td>${C().dateFmt(c.created_at)}</td>
         <td>${c.active ? '<span class="badge green">Activo</span>' : '<span class="badge red">Suspendido</span>'}</td>
         <td>${c.biostar_enabled ? '<span class="badge green">Activado</span>' : '<span class="badge gray">Apagado</span>'}</td>
-        <td class="employee-actions">${c.id === mine ? '' : `<button class="btn btn-secondary" data-id="${c.id}" data-set="active" data-value="${!c.active}">${c.active ? 'Suspender' : 'Reactivar'}</button>`}<button class="btn btn-secondary" data-id="${c.id}" data-set="biostar_enabled" data-value="${!c.biostar_enabled}">${c.biostar_enabled ? 'Apagar BioStar X' : 'Activar BioStar X'}</button></td></tr>`).join('')}</tbody></table></div></div>`;
+        <td class="employee-actions">${c.id === mine ? '' : `<button class="btn btn-secondary" data-id="${c.id}" data-set="active" data-value="${!c.active}">${c.active ? 'Suspender' : 'Reactivar'}</button>`}${c.biostar_enabled && c.id !== mine ? `<button class="btn btn-secondary" data-configure="${c.id}">Configurar BioStar X</button>` : ''}<button class="btn btn-secondary" data-id="${c.id}" data-set="biostar_enabled" data-value="${!c.biostar_enabled}">${c.biostar_enabled ? 'Apagar BioStar X' : 'Activar BioStar X'}</button></td></tr>`).join('')}</tbody></table></div></div>`;
 
     view.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', async () => {
       const c = companies.find((x) => x.id === Number(b.dataset.id));
@@ -31,6 +31,11 @@
       } catch (err) { C().toast(err.message, true); b.disabled = false; }
     }));
     view.querySelector('#co-new').addEventListener('click', () => openForm(view));
+    view.querySelectorAll('[data-configure]').forEach((b) => b.addEventListener('click', () => {
+      const c = companies.find((x) => x.id === Number(b.dataset.configure));
+      C().state.acting = {id: c.id, name: c.name};  // the BioStar X screen now reads and saves this company's connection
+      C().go('integration');
+    }));
   }
 
   function openForm(view) {

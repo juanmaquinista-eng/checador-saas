@@ -24,6 +24,7 @@ from app.config import settings
 from app.db import get_db
 from app.tenancy import DEFAULT_TENANT_ID, ensure_company_active, set_tenant
 from app.models import AppUser, BioStarEmployee, Geofence, MobileAccessPolicy, MobileSession, Punch, PunchType, Role
+from app.biostar_sync import directory_entry
 from app.schemas import PunchIn
 from app.scopes import allowed_biostar_ids, ensure_in_scope, require_staff
 from app.permissions import require_perm
@@ -282,7 +283,7 @@ def _min_app_version(base: str) -> str:
 
 def _profile(db: Session, user: AppUser, session: MobileSession | None = None) -> dict:
     policy = db.query(MobileAccessPolicy).filter(MobileAccessPolicy.app_user_id == user.id).first()
-    source = db.get(BioStarEmployee, user.biostar_user_id) if user.biostar_user_id else None
+    source = directory_entry(db, user.biostar_user_id)
     fence_ids = (policy.allowed_geofence_ids or []) if policy else []
     fences = db.query(Geofence).filter(Geofence.id.in_(fence_ids), Geofence.active.is_(True)).all() if fence_ids else []
     lic = licensing.evaluate(db)

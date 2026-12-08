@@ -20,8 +20,19 @@ MASS_REMOVAL_SHARE = 0.20
 MASS_REMOVAL_MIN = 5
 
 
+def directory_entry(db: Session, user_id: str | None) -> BioStarEmployee | None:
+    """The session's company entry (ids repeat across companies, so no db.get by id alone)."""
+    return db.query(BioStarEmployee).filter(BioStarEmployee.biostar_user_id == user_id).first() if user_id else None
+
+
+def _pending_key(db: Session) -> str:
+    from app.tenancy import DEFAULT_TENANT_ID, tenant_of
+    tid = tenant_of(db)
+    return PENDING_REMOVALS_KEY if tid in (None, DEFAULT_TENANT_ID) else f"t{tid}:{PENDING_REMOVALS_KEY}"
+
+
 def pending_removals(db: Session) -> dict[str, Any] | None:
-    row = db.get(AppSetting, PENDING_REMOVALS_KEY)
+    row = db.get(AppSetting, _pending_key(db))
     if not row or not row.value:
         return None
     try:
@@ -32,11 +43,11 @@ def pending_removals(db: Session) -> dict[str, Any] | None:
 
 
 def _store_pending(db: Session, data: dict[str, Any] | None) -> None:
-    row = db.get(AppSetting, PENDING_REMOVALS_KEY)
+    row = db.get(AppSetting, _pending_key(db))
     raw = json.dumps(data, ensure_ascii=False) if data else ""
     if row is None:
         if data:
-            db.add(AppSetting(key=PENDING_REMOVALS_KEY, value=raw))
+            db.add(AppSetting(key=_pending_key(db), value=raw))
     else:
         row.value = raw
 
@@ -171,7 +182,7 @@ async def synchronize_directory(db: Session, *, actor_id: int | None, trigger: s
             continue
         seen_ids.add(user_id)
 
-        mirror = db.get(BioStarEmployee, user_id)
+        mirror = directory_entry(db, user_id)
         if mirror is None:
             mirror = BioStarEmployee(**normalized, synced_at=datetime.now(timezone.utc))
             db.add(mirror)
@@ -275,7 +286,7 @@ def revoke_inactive_mobile_access(db: Session, *, actor_id: int | None = None) -
         .all()
     )
     for policy, user in rows:
-        source = db.get(BioStarEmployee, user.biostar_user_id) if user.biostar_user_id else None
+        source = directory_entry(db, user.biostar_user_id)
         status = source_employee_status(source) if source else "missing"
         if status in ("disabled", "expired", "missing"):
             from app.account import close_sessions
