@@ -36,6 +36,7 @@ from app.models import AppUser, PasswordResetRequest, PasswordResetToken, Role
 from app.security import (ENROLL, FULL, MFA, PASSWORD, create_access_token, decode_token, get_current_user,
                           ensure_new_password, hash_password, validate_admin_password, verify_password)
 from app.services import audit
+from app.tenancy import set_tenant
 
 LOGGER = logging.getLogger("caneit.attendance.account")
 router = APIRouter()
@@ -58,7 +59,10 @@ def find_user(db: Session, username: str) -> AppUser | None:
     username = (username or "").strip().lower()
     if not username:
         return None
-    return db.query(AppUser).filter(func.lower(AppUser.username) == username).first()
+    user = db.query(AppUser).filter(func.lower(AppUser.username) == username).first()
+    if user is not None:
+        set_tenant(db, user.tenant_id)  # what this request writes next (audit, session) belongs to the user's company
+    return user
 
 
 def is_panel_user(user: AppUser | None) -> bool:

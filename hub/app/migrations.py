@@ -132,6 +132,28 @@ def _m0006_device_keys(conn: Connection) -> None:
                                             ("device_key_at", "TIMESTAMP WITH TIME ZONE")]})
 
 
+_M0007_TABLES = (
+    "app_users", "password_reset_tokens", "password_reset_requests", "geofences", "punches", "attendance_attempts",
+    "audit_logs", "biostar_employees", "mobile_access_policies", "biostar_sync_runs", "event_outbox", "biostar_events",
+    "mobile_sessions", "mobile_enrollments", "supervisor_scopes", "punch_flags", "punch_photos", "privacy_acceptances",
+)
+
+
+def _m0007_tenants(conn: Connection) -> None:
+    """Multi-company: the existing data becomes company 1 and every scoped table gets ``tenant_id``."""
+    from app.models import Tenant
+    from app.tenancy import DEFAULT_TENANT_ID
+    Tenant.__table__.create(conn, checkfirst=True)
+    if not conn.execute(text("SELECT 1 FROM tenants WHERE id = :id"), {"id": DEFAULT_TENANT_ID}).first():
+        conn.execute(text("INSERT INTO tenants (id, slug, name, active, created_at) VALUES (:id, 'principal', "
+                          "'Empresa principal', :yes, :now)"),
+                     {"id": DEFAULT_TENANT_ID, "yes": True, "now": datetime.now(timezone.utc)})
+    ref = "" if conn.dialect.name == "sqlite" else " REFERENCES tenants (id)"
+    _add_columns(conn, {t: [("tenant_id", f"INTEGER NOT NULL DEFAULT {DEFAULT_TENANT_ID}{ref}")] for t in _M0007_TABLES})
+    for table in set(_M0007_TABLES) & set(inspect(conn).get_table_names()):
+        conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_tenant_id ON {table} (tenant_id)"))
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -139,6 +161,7 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0004", "Sesiones móviles revocables, protección de códigos y conciliación uno a uno", _m0004_consolidation),
     ("0005", "Activación de la app móvil con código QR y renovación de sesión tolerante a fallas de red", _m0005_mobile_activation),
     ("0006", "Llave del teléfono para firmar checadas con huella, rostro o PIN", _m0006_device_keys),
+    ("0007", "Varias empresas en una instalación: los datos actuales pasan a la empresa principal", _m0007_tenants),
 ]
 
 

@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app import evidence, licensing, privacy
 from app.config import settings
 from app.db import get_db
+from app.tenancy import set_tenant
 from app.models import AppUser, BioStarEmployee, Geofence, MobileAccessPolicy, MobileSession, Punch, PunchType, Role
 from app.schemas import PunchIn
 from app.scopes import allowed_biostar_ids, ensure_in_scope, require_staff
@@ -167,6 +168,7 @@ def get_mobile_session(credentials: HTTPAuthorizationCredentials = Depends(beare
             or int(session.token_version or 0) != int(user.token_version or 0) \
             or int(payload.get("tv", -1)) != int(user.token_version or 0):
         raise HTTPException(401, "La sesión del teléfono fue cerrada. Inicia sesión de nuevo.")
+    set_tenant(db, user.tenant_id)
     if not session.latest_seen and payload.get("gen") == session.refresh_generation:
         # The phone has the newest pair: the previous refresh token stops working. Its hash is kept so that, if it
         # ever comes back, the session is closed (somebody copied it).
@@ -190,6 +192,7 @@ def mobile_login(payload: MobileLoginIn, request: Request, db: Session = Depends
         raise HTTPException(429, "Demasiados intentos. Inténtalo de nuevo en 15 minutos.")
     user = db.query(AppUser).filter(func.lower(AppUser.username) == payload.username.lower()).first()
     if user is not None:
+        set_tenant(db, user.tenant_id)
         ensure_not_locked(user)  # 0.9.1: the same account lock as the panel
     if not user or not user.active or not verify_password(payload.password, user.password_hash):
         attempts.append(now.timestamp())
@@ -230,6 +233,7 @@ def mobile_refresh(payload: RefreshIn, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     if not session or session.revoked_at is not None or _aware(session.expires_at) <= now or session.device_id != payload.device_id:
         raise HTTPException(401, "La sesión del teléfono caducó. Pide a tu administrador un código nuevo para activar la app.")
+    set_tenant(db, session.tenant_id)
     if via_previous and session.latest_seen:
         # The old token came back after the phone already used the new one: someone copied it. Close the session.
         session.revoked_at, session.revoked_reason = now, "refresh_reuse"

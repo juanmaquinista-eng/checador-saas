@@ -29,6 +29,7 @@ from app.biostar import BioStarClient, BioStarError, get_tna_key
 from app.biostar_sync import synchronize_directory, source_employee_status
 from app.biostar_outbox import (bootstrap_legacy_outbox, process_outbox_cycle, outbox_summary, outbox_item_view, reconcile_item, requeue_item, ACCEPTED, UNCERTAIN, VERIFIED, FAILED, DUPLICATE_REVIEW, QUEUED, RETRY, PROCESSING)
 from app.migrations import run_migrations, find_duplicate_biostar_links
+from app.tenancy import DEFAULT_TENANT_ID
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -60,7 +61,7 @@ async def lifespan(application: FastAPI):
         applied = settings_store.load_overrides(db)
         if applied:
             LOGGER.info("Configuración del panel aplicada (%s valores).", applied)
-        existing = db.query(AppUser).filter(AppUser.role == Role.ADMIN).first()
+        existing = db.query(AppUser).filter(AppUser.role == Role.ADMIN, AppUser.tenant_id == DEFAULT_TENANT_ID).first()
         if not existing and not settings.bootstrap_admin_password:
             LOGGER.info("Sin administrador: abre https://localhost:%s/setup en el servidor para terminar la instalación.", settings.https_port)
         elif not existing:

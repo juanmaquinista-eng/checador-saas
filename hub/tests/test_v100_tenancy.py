@@ -1,0 +1,131 @@
+"""1.0.0 (SaaS): each company only sees and changes its own data."""
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import settings
+from app.db import SessionLocal
+from app.models import AppUser, Geofence, Punch, PunchType, Role, Tenant
+from app.security import hash_password
+from app.tenancy import DEFAULT_TENANT_ID, set_tenant
+from tests.test_v090_mobile_app import client, outbox  # noqa: F401  (fixtures)
+
+PASSWORD = "Otra-Empresa-2026!x"
+
+
+def _other_company():
+    """A second company with its own administrator and geofence."""
+    tag = uuid4().hex[:8]
+    with SessionLocal() as db:
+        tenant = Tenant(slug=f"otra-{tag}", name=f"Otra {tag}")
+        db.add(tenant)
+        db.flush()
+        set_tenant(db, tenant.id)
+        admin = AppUser(username=f"admin-{tag}", full_name="Admin otra", password_hash=hash_password(PASSWORD), role=Role.ADMIN)
+        fence = Geofence(name=f"Planta {tag}", latitude=19.43, longitude=-99.13, radius_m=50)
+        db.add_all([admin, fence])
+        db.commit()
+        return tenant.id, admin.username, fence.id
+
+
+def _login(client, username, password):
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_new_rows_take_the_session_company_and_reads_stay_inside_it():
+    tenant_id, _, fence_id = _other_company()
+    with SessionLocal() as db:
+        set_tenant(db, DEFAULT_TENANT_ID)
+        assert db.get(Geofence, fence_id) is None
+        assert fence_id not in {f.id for f in db.query(Geofence).all()}
+        assert db.query(Geofence).filter(Geofence.id == fence_id).update({"active": False}) == 0
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        assert db.get(Geofence, fence_id).active is True
+        fence = Geofence(name="Nueva", latitude=1, longitude=1, radius_m=30)
+        db.add(fence)
+        db.commit()
+        assert fence.tenant_id == tenant_id
+
+
+def test_a_session_cannot_write_another_company_rows():
+    tenant_id, _, _ = _other_company()
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        db.add(Geofence(name="Intrusa", latitude=1, longitude=1, radius_m=30, tenant_id=DEFAULT_TENANT_ID))
+        with pytest.raises(RuntimeError, match="otra empresa"):
+            db.flush()
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        with pytest.raises(RuntimeError, match="otra empresa"):
+            set_tenant(db, DEFAULT_TENANT_ID)
+
+
+def test_admin_panel_never_shows_or_changes_another_company():
+    tenant_id, other_admin, other_fence = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+
+        assert other_fence not in {f["id"] for f in client.get("/api/admin/geofences", headers=mine).json()}
+        assert other_admin not in {u["username"] for u in client.get("/api/admin/users", headers=mine).json()}
+        body = {"name": "Robada", "latitude": 1, "longitude": 1, "radius_m": 50}
+        assert client.put(f"/api/admin/geofences/{other_fence}", headers=mine, json=body).status_code == 404
+        assert client.delete(f"/api/admin/geofences/{other_fence}", headers=mine).status_code == 404
+
+        assert [f["id"] for f in client.get("/api/admin/geofences", headers=theirs).json()] == [other_fence]
+        created = client.post("/api/admin/geofences", headers=theirs, json=body)
+        assert created.status_code == 201, created.text
+    with SessionLocal() as db:
+        assert db.get(Geofence, created.json()["id"]).tenant_id == tenant_id
+        assert db.get(Geofence, other_fence).active is True
+
+
+def test_punch_list_is_per_company():
+    tenant_id, other_admin, other_fence = _other_company()
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        worker = AppUser(username=f"emp-{uuid4().hex[:8]}", full_name="Empleado", password_hash="x", role=Role.EMPLOYEE)
+        db.add(worker)
+        db.flush()
+        db.add(Punch(employee_id=worker.id, geofence_id=other_fence, punch_type=PunchType.ENTRY, latitude=19.43,
+                     longitude=-99.13, accuracy_m=5, distance_m=1, idempotency_key=uuid4().hex))
+        db.commit()
+        worker_id = worker.id
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+        assert worker_id not in {p.get("employee_id") for p in _rows(client.get("/api/admin/punches", headers=mine).json())}
+        assert worker_id in {p.get("employee_id") for p in _rows(client.get("/api/admin/punches", headers=theirs).json())}
+
+
+def _rows(body):
+    return body["items"] if isinstance(body, dict) else body
+
+
+
+def test_login_and_phone_activation_are_recorded_in_the_user_company(client, outbox):
+    from app.models import AuditLog, BioStarEmployee, MobileSession
+    from tests.test_v090_mobile_app import _activate, _code_from
+    tenant_id, other_admin, other_fence = _other_company()
+    bid = f"T{uuid4().hex[:8]}"
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        db.add(BioStarEmployee(biostar_user_id=bid, name="Empleada Otra", email="otra@ejemplo.mx", department="Planta"))
+        db.commit()
+    theirs = _login(client, other_admin, PASSWORD)
+    created = client.post(f"/api/admin/biostar/employees/{bid}/mobile-account", headers=theirs, json={
+        "username": f"otra.{uuid4().hex[:6]}", "enabled": True, "allowed_punch_types": ["entry", "exit"],
+        "allowed_geofence_ids": [other_fence], "send_invitation": True})
+    assert created.status_code == 201, created.text
+    device = f"phone-otra-{uuid4().hex[:8]}"
+    assert _activate(client, _code_from(created.json()), device=device).status_code == 200
+    with SessionLocal() as db:
+        last_login = db.query(AuditLog).filter(AuditLog.action == "auth.login").order_by(AuditLog.id.desc()).first()
+        assert last_login.tenant_id == tenant_id
+        assert db.query(MobileSession).filter(MobileSession.device_id == device).one().tenant_id == tenant_id
