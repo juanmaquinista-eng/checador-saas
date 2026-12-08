@@ -231,3 +231,17 @@ def test_retention_runs_for_each_company_with_its_own_days():
     with SessionLocal() as db:
         set_tenant(db, DEFAULT_TENANT_ID)
         assert db.query(AttendanceAttempt).filter(AttendanceAttempt.attempted_at == old).count() == 1
+
+
+def test_each_company_has_its_own_privacy_notice():
+    _, other_admin, _ = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+        before = client.get("/api/privacy/notice", headers=mine).json()
+        text = "Aviso de privacidad de la otra empresa. " * 10
+        assert client.put("/api/admin/privacy/notice", headers=theirs, json={"text": text}).status_code == 200
+        assert client.get("/api/privacy/notice", headers=theirs).json()["text"] == text.strip()
+        after = client.get("/api/privacy/notice", headers=mine).json()
+        assert (after["text"], after["version"]) == (before["text"], before["version"])  # nobody here must accept again

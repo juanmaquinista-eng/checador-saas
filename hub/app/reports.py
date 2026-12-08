@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import AppUser, BioStarEmployee, BioStarEvent, Geofence, Punch, StaffGroup
 from app.schedules import (LEAVE_KINDS, days, early_minutes, expected_hours, extra_minutes, holidays_between, late_minutes,
-                            leaves_between, notes_between, overtime_between, schedule_of, split_overtime, today)
+                            leaves_between, notes_between, overtime_between, schedule_of, shift_day, split_overtime, today)
 
 MATCH_WINDOW = timedelta(seconds=max(3, settings.biostar_outbox_verification_window_seconds))
 SOURCE_LABELS = {"device": "Checador BioStar X", "mobile": "Móvil (en BioStar X)", "mobile_pending": "Móvil (pendiente de BioStar X)"}
@@ -198,8 +198,12 @@ def attendance_report(db: Session, date_from: date, date_to: date, *, biostar_us
     authorized = overtime_between(db, date_from, date_to)
     notes = notes_between(db, date_from, date_to)
     grouped: dict[tuple[str, date], list[dict[str, Any]]] = defaultdict(list)
-    for item in collect_events(db, date_from, date_to, biostar_user_id=biostar_user_id):
-        grouped[(item["biostar_user_id"], item["local"].date())].append(item)
+    # One more day of events: the last night shift of the range ends the next morning.
+    for item in collect_events(db, date_from, date_to + timedelta(days=1), biostar_user_id=biostar_user_id):
+        uid = item["biostar_user_id"]
+        day = shift_day(schedule_of(employees.get(uid), groups), item["local"])
+        if date_from <= day <= date_to:
+            grouped[(uid, day)].append(item)
     needle = (q or "").strip().lower()
 
     def wanted(uid: str, emp: BioStarEmployee | None) -> bool:

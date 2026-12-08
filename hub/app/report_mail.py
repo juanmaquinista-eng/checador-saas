@@ -16,6 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.config import current_tenant, settings
 from app.db import SessionLocal, get_db
@@ -206,13 +207,19 @@ async def send_report(db: Session, start: date, end: date, to: list[str]) -> Non
     from app.notify import send_email
     company = db.get(Tenant, tenant_of(db))
     name = company.name if company else "CANE-IT"
-    report = attendance_report(db, start, end)  # the whole company: recipients are chosen by its administrators
+    # The whole company (recipients are chosen by its administrators). Built in a worker thread: a big report must not
+    # stall the check-ins arriving at the same time (scheduled sends start at 7 a.m., the usual shift change).
+    def build() -> tuple[dict, bytes]:
+        report = attendance_report(db, start, end)
+        return report, report_xlsx(report, name)
+
+    report, xlsx = await run_in_threadpool(build)
     body = (f"Reporte de asistencia de {name}, del {start.isoformat()} al {end.isoformat()}.\n\n"
             f"Empleados: {report['totals']['employees']} · Retardos: {report['totals']['late_days']} · "
             f"Faltas: {report['totals']['absences']} · Horas extra a pagar: {report['totals']['overtime_paid_hours']}.\n\n"
             "El archivo de Excel trae el detalle por día con sus acotaciones, un resumen por empleado y la explicación de cada concepto.")
     await send_email(f"Reporte de asistencia · {name} · {start.isoformat()} al {end.isoformat()}", body, to=", ".join(to),
-                     attachment=(f"asistencia_{start.isoformat()}_{end.isoformat()}.xlsx", XLSX, report_xlsx(report, name)))
+                     attachment=(f"asistencia_{start.isoformat()}_{end.isoformat()}.xlsx", XLSX, xlsx))
 
 
 async def send_due() -> None:

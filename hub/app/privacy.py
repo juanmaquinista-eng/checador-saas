@@ -30,12 +30,20 @@ Derechos ARCO: puedes solicitar acceso, rectificación, cancelación u oposició
 Al aceptar, confirmas que leíste este aviso."""
 
 
+def _key(db: Session, key: str) -> str:
+    """Each company has its own notice; the principal company keeps the pre-SaaS key."""
+    from app.tenancy import DEFAULT_TENANT_ID, tenant_of
+    company = tenant_of(db)
+    return f"t{company}:{key}" if company not in (None, DEFAULT_TENANT_ID) else key
+
+
 def _get(db: Session, key: str) -> str | None:
-    row = db.get(AppSetting, key)
+    row = db.get(AppSetting, _key(db, key))
     return row.value if row else None
 
 
 def _set(db: Session, key: str, value: str) -> None:
+    key = _key(db, key)
     row = db.get(AppSetting, key)
     if row is None:
         db.add(AppSetting(key=key, value=value))
