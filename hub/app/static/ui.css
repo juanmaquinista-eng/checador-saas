@@ -242,3 +242,9 @@ button.user-chip:hover{background:#eef2f8}
 .evidence-summary{margin-top:10px;font-size:var(--fs-xs);color:var(--hint)}
 .form-grid>.full{grid-column:1/-1}
 .week-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px 12px;align-items:center}
+.rules-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;padding:16px 20px 20px}
+.rules-grid>.full{grid-column:1/-1}
+.rule{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px;align-content:start}
+.rule .helper{margin:0}
+.rule-inputs{display:flex;flex-wrap:wrap;gap:12px}
+.rule-num input,.rule-num select{width:140px}

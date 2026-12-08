@@ -216,6 +216,19 @@ class OvertimeAuthorization(TenantScoped, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class AttendanceNote(TenantScoped, Base):
+    """An administrator's comment on one person's day; ``waived`` removes that day's penalties from the report."""
+    __tablename__ = "attendance_notes"
+    __table_args__ = (UniqueConstraint("tenant_id", "biostar_user_id", "day", name="uq_attendance_note_tenant_person_day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    biostar_user_id: Mapped[str] = mapped_column(String(80), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    waived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    comment: Mapped[str] = mapped_column(String(500))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class Leave(TenantScoped, Base):
     """Vacation, paid or unpaid leave, or sick leave: those days are justified, never absences."""
     __tablename__ = "leaves"

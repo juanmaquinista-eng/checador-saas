@@ -35,15 +35,22 @@
 
   async function render(view) {
     const year = new Date().getFullYear();
-    const [groups, holidays] = await Promise.all([C().api('/api/admin/groups'), C().api(`/api/admin/holidays?year=${year}`)]);
+    const [groups, holidays, rules] = await Promise.all([C().api('/api/admin/groups'), C().api(`/api/admin/holidays?year=${year}`), C().api('/api/admin/attendance-rules')]);
     const edit = C().can('employees.edit');
     view.innerHTML = `<div class="page-heading"><div><h3>Grupos y horarios</h3><p>Cada grupo comparte un horario. Asígnalo a cada persona desde el Directorio de empleados; ahí también puedes darle un horario propio.</p></div>${edit ? '<div class="actions"><button id="grp-new" class="btn btn-primary">Nuevo grupo</button></div>' : ''}</div>
       <div id="grp-form-holder"></div>
       <div class="table-card"><div class="table-toolbar"><h4>Grupos (${groups.length})</h4></div><div class="table-scroll"><table><thead><tr><th>Grupo</th><th>Horario</th><th>Tolerancia</th><th>Personas</th>${edit ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${groups.map((g) => `<tr>
         <td><strong>${esc(g.name)}</strong></td><td>${esc(summary(g.schedule))}</td><td>${g.schedule.tolerance} min</td><td>${g.members}</td>
         ${edit ? `<td class="employee-actions"><button class="btn btn-secondary" data-edit="${g.id}">Editar</button><button class="btn btn-danger" data-delete="${g.id}">Eliminar</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="5" class="empty">Todavía no hay grupos. Crea uno para empezar a medir retardos y faltas.</td></tr>`}</tbody></table></div></div>
+      ${rulesCard(rules, C().can('attendance.edit'))}
       <div class="table-card"><div class="table-toolbar"><div><h4>Días festivos ${year}</h4><small class="muted">Ese día nadie tiene falta.</small></div>${edit ? `<form id="hol-form" class="employee-toolbar"><input name="day" type="date" required aria-label="Fecha" class="search-input"><input name="name" required minlength="2" maxlength="120" placeholder="Motivo, por ejemplo Navidad" aria-label="Motivo" class="search-input"><button class="btn btn-primary" type="submit">Agregar</button></form>` : ''}</div>
       <div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Motivo</th>${edit ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${holidays.map((h) => `<tr><td>${esc(h.day)}</td><td>${esc(h.name)}</td>${edit ? `<td><button class="btn btn-secondary" data-holiday="${h.id}">Quitar</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="3" class="empty">Sin días festivos registrados este año.</td></tr>'}</tbody></table></div></div>`;
+    view.querySelector('#rules-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget, body = {};
+      f.querySelectorAll('[name]').forEach((i) => { body[i.name] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value; });
+      try { await C().api('/api/admin/attendance-rules', {method: 'PUT', body: JSON.stringify(body)}); C().toast('Reglas guardadas. El reporte ya las aplica.'); } catch (err) { C().toast(err.message, true); }
+    });
     if (!edit) return;
     view.querySelector('#grp-new').addEventListener('click', () => openGroup(view, null));
     view.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openGroup(view, groups.find((g) => g.id === Number(b.dataset.edit)))));
@@ -59,6 +66,21 @@
     view.querySelectorAll('[data-holiday]').forEach((b) => b.addEventListener('click', async () => {
       try { await C().api(`/api/admin/holidays/${b.dataset.holiday}`, {method: 'DELETE'}); await render(view); } catch (err) { C().toast(err.message, true); }
     }));
+  }
+
+  // Company rules: each one is off until the company switches it on.
+  function rulesCard(r, edit) {
+    const dis = edit ? '' : 'disabled';
+    const num = (name, min, max, label) => `<div class="field rule-num"><label for="rl-${name}">${label}</label><input id="rl-${name}" type="number" name="${name}" min="${min}" max="${max}" value="${r[name]}" ${dis}></div>`;
+    const rule = (name, title, help, inputs) => `<div class="rule"><label class="check-line"><input type="checkbox" name="${name}" ${r[name] ? 'checked' : ''} ${dis}> <strong>${title}</strong></label><p class="helper">${help}</p><div class="rule-inputs">${inputs}</div></div>`;
+    return `<div class="table-card"><div class="table-toolbar"><div><h4>Reglas de retardo de la empresa</h4><small class="muted">La tolerancia de entrada va en cada horario. Activa las que uses.</small></div></div>
+      <form id="rules-form" class="rules-grid">
+      ${rule('late_absence_enabled', 'Retardo mayor es falta', 'Si alguien llega más tarde de estos minutos, el día cuenta como falta.', num('late_absence_minutes', 1, 600, 'Minutos'))}
+      ${rule('lates_to_absence_enabled', 'Retardos que suman falta', 'Cada cierto número de retardos en el periodo cuenta como una falta.', num('lates_to_absence_count', 2, 20, 'Retardos') + `<div class="field rule-num"><label for="rl-period">Periodo</label><select id="rl-period" name="lates_to_absence_period" ${dis}><option value="month" ${r.lates_to_absence_period === 'month' ? 'selected' : ''}>Mes</option><option value="fortnight" ${r.lates_to_absence_period === 'fortnight' ? 'selected' : ''}>Quincena</option></select></div>`)}
+      ${rule('early_leave_enabled', 'Salida anticipada', 'Salir antes de la hora del horario se marca como incidencia.', num('early_leave_tolerance', 0, 120, 'Tolerancia (min)'))}
+      ${rule('lunch_enabled', 'Regreso de comida', 'Se marca cuando la comida dura más de lo permitido.', num('lunch_minutes', 10, 240, 'Comida (min)') + num('lunch_tolerance', 0, 120, 'Tolerancia (min)'))}
+      <div class="rule"><strong>Horas extra</strong><p class="helper">Las horas extra autorizadas de cada semana se pagan dobles hasta este número; las que pasen, triples. La ley marca 9.</p><div class="rule-inputs">${num('overtime_double_hours_week', 0, 60, 'Horas dobles por semana')}</div></div>
+      ${edit ? '<div class="form-actions full"><button class="btn btn-primary" type="submit">Guardar reglas</button></div>' : ''}</form></div>`;
   }
 
   function openGroup(view, group) {

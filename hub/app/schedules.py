@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AppUser, BioStarEmployee, Holiday, Leave, OvertimeAuthorization, StaffGroup
+from app.models import AppUser, AttendanceNote, BioStarEmployee, Holiday, Leave, OvertimeAuthorization, StaffGroup
 from app.permissions import require_perm
 from app.services import audit
 
@@ -364,3 +364,89 @@ def holidays_between(db: Session, start: date, end: date) -> set[date]:
 def days(start: date, end: date):
     for offset in range((end - start).days + 1):
         yield start + timedelta(days=offset)
+
+
+# ------------------------------------------------------------------ late-arrival rules of the company
+RULE_FIELDS = ["late_absence_enabled", "late_absence_minutes", "lates_to_absence_enabled", "lates_to_absence_count",
+               "lates_to_absence_period", "early_leave_enabled", "early_leave_tolerance", "lunch_enabled", "lunch_minutes",
+               "lunch_tolerance", "overtime_double_hours_week"]
+
+
+def _rules() -> dict:
+    from app.config import settings
+    return {name: getattr(settings, name) for name in RULE_FIELDS}
+
+
+@router.get("/attendance-rules")
+def get_rules(_: AppUser = Depends(require_perm("employees.view"))):
+    return _rules()
+
+
+@router.put("/attendance-rules")
+def put_rules(payload: dict, staff: AppUser = Depends(require_perm("attendance.edit")), db: Session = Depends(get_db)):
+    from app import settings_store
+    unknown = set(payload) - set(RULE_FIELDS)
+    if unknown:
+        raise HTTPException(422, f"Campos no válidos: {', '.join(sorted(unknown))}.")
+    try:
+        settings_store.save(db, payload, actor_id=staff.id, action="attendance.rules")
+    except settings_store.SettingsError as exc:
+        raise HTTPException(422, str(exc))
+    return _rules()
+
+
+def early_minutes(expected: tuple[str, str], last_out: str | None) -> int:
+    """Minutes the exit came before the scheduled end."""
+    # shortcut: shifts that end after midnight are skipped; handle them when night shifts need this rule
+    if not last_out or expected[1] < expected[0]:
+        return 0
+    gap = datetime.strptime(expected[1], "%H:%M") - datetime.strptime(last_out, "%H:%M")
+    return max(0, int(gap.total_seconds() // 60))
+
+
+# ------------------------------------------------------------------ waived penalties and comments
+class NoteIn(BaseModel):
+    biostar_user_id: str = Field(min_length=1, max_length=80)
+    day: date
+    waived: bool = False
+    comment: str = Field(min_length=3, max_length=500)
+
+
+def notes_between(db: Session, start: date, end: date) -> dict[tuple[str, date], AttendanceNote]:
+    return {(n.biostar_user_id, n.day): n
+            for n in db.query(AttendanceNote).filter(AttendanceNote.day >= start, AttendanceNote.day <= end)}
+
+
+@router.put("/attendance-notes")
+def put_note(payload: NoteIn, staff: AppUser = Depends(require_perm("attendance.waive")), db: Session = Depends(get_db)):
+    from app.biostar_sync import directory_entry
+    from app.scopes import ensure_in_scope
+    employee = directory_entry(db, payload.biostar_user_id)
+    if employee is None:
+        raise HTTPException(404, "Empleado no encontrado.")
+    ensure_in_scope(db, staff, payload.biostar_user_id)
+    note = db.query(AttendanceNote).filter(AttendanceNote.biostar_user_id == payload.biostar_user_id,
+                                           AttendanceNote.day == payload.day).first()
+    if note is None:
+        note = AttendanceNote(biostar_user_id=payload.biostar_user_id, day=payload.day)
+        db.add(note)
+    note.waived, note.comment, note.created_by = payload.waived, payload.comment.strip(), staff.id
+    db.flush()
+    audit(db, staff.id, "attendance.waived" if payload.waived else "attendance.commented", "attendance_note", str(note.id),
+          f"{employee.name} {payload.day}: {note.comment}")
+    db.commit()
+    return {"id": note.id, "waived": note.waived, "comment": note.comment}
+
+
+@router.delete("/attendance-notes")
+def delete_note(biostar_user_id: str, day: date, staff: AppUser = Depends(require_perm("attendance.waive")),
+                db: Session = Depends(get_db)):
+    from app.scopes import ensure_in_scope
+    ensure_in_scope(db, staff, biostar_user_id)
+    note = db.query(AttendanceNote).filter(AttendanceNote.biostar_user_id == biostar_user_id, AttendanceNote.day == day).first()
+    if note is None:
+        raise HTTPException(404, "Ese día no tiene comentario.")
+    db.delete(note)
+    audit(db, staff.id, "attendance.note_deleted", "attendance_note", str(note.id), f"{biostar_user_id} {day}")
+    db.commit()
+    return {"deleted": True}
