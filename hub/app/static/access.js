@@ -64,7 +64,7 @@
     const el = step(`<form class="form-stack" id="mfa-form"><h3 class="step-title">Verificación en dos pasos</h3>
       <p class="hint">Escribe el código de 6 dígitos que muestra Google Authenticator o Microsoft Authenticator. Si no tienes tu teléfono, usa uno de tus códigos de recuperación.</p>
       <label>Código<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required placeholder="000 000"></label>
-      <button class="btn btn-primary btn-block" type="submit">Verificar <span>→</span></button>
+      <button class="btn btn-primary btn-block" type="submit">Verificar</button>
       <button class="link-button" type="button" data-back>Volver</button></form>`);
     el.querySelector('#mfa-form').addEventListener('submit', async e => {
       e.preventDefault(); stepError('');
