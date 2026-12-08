@@ -271,7 +271,7 @@
       .filter(t => can(t[2]) || (t[0] === 'roles' && can('users.view')));
     if (C().state.user.role === 'admin') tabs.push(['policy', 'Políticas de acceso', 'system.edit']);
     if (!tabs.find(t => t[0] === ACCESS.tab)) ACCESS.tab = tabs[0][0];
-    view.innerHTML = `<div class="page-heading"><div><h3>Usuarios y roles</h3><p>Quién entra al panel, qué puede hacer cada rol y sobre qué personal. Los empleados que checan desde el teléfono se administran en el Directorio BioStar X.</p></div></div>
+    view.innerHTML = `<div class="page-heading"><div><h3>Usuarios y roles</h3><p>Quién entra al panel, qué puede hacer cada rol y sobre qué personal. Los empleados que checan desde el teléfono se administran en el Directorio de empleados.</p></div></div>
       <div class="tabs" role="tablist">${tabs.map(t => `<button class="tab ${ACCESS.tab === t[0] ? 'active' : ''}" data-tab="${t[0]}">${t[1]}${t[0] === 'requests' ? ' <span class="nav-count hidden" id="tab-requests"></span>' : ''}</button>`).join('')}</div><div id="access-body"><div class="empty">Cargando…</div></div>`;
     view.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { ACCESS.tab = b.dataset.tab; renderUsers(view); }));
     const body = view.querySelector('#access-body');

@@ -36,7 +36,7 @@ def test_csv_import_is_all_or_nothing(client):
     h = _login(client, admin, PASSWORD)
     bad = "nombre;correo;departamento\nLuis Peña;luis@otra.mx;Obra\n;sin-nombre@otra.mx;Obra\n"
     r = client.post("/api/admin/directory/import", headers=h, json={"csv": bad})
-    assert r.status_code == 200 and r.json()["created"] == 0 and r.json()["errors"][0]["line"] == 3
+    assert r.status_code == 200 and r.json()["created"] == 0 and r.json()["errors"] == [{"line": 3, "error": "Revisa el nombre (mínimo 2 letras)."}]
     good = "﻿Nombre,Correo,Teléfono,Departamento,Puesto\nLuis Peña,luis@otra.mx,555,Obra,Cabo\nMar Díaz,,,Obra,\n"
     r = client.post("/api/admin/directory/import", headers=h, json={"csv": good})
     assert r.json() == {"created": 2, "errors": []}

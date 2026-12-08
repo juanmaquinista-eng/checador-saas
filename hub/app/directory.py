@@ -24,6 +24,8 @@ MAX_IMPORT_ROWS = 2000
 # CSV headers in Spanish, as people write them in Excel; the first column set is the canonical one.
 COLUMNS = {"nombre": "name", "correo": "email", "telefono": "phone", "teléfono": "phone",
            "departamento": "department", "puesto": "title"}
+LABELS = {"name": "el nombre (mínimo 2 letras)", "email": "el correo", "phone": "el teléfono", "department": "el departamento",
+          "title": "el puesto"}
 
 
 class EmployeeIn(BaseModel):
@@ -118,7 +120,7 @@ def import_employees(payload: ImportIn, staff: AppUser = Depends(require_perm("e
         try:
             values = _clean(EmployeeIn(**data))
         except ValidationError as exc:
-            errors.append({"line": line, "error": "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in exc.errors())})
+            errors.append({"line": line, "error": "Revisa " + ", ".join(sorted({LABELS.get(str(e["loc"][0]), str(e["loc"][0])) for e in exc.errors()})) + "."})
             continue
         if values["email"] and (values["email"] in seen or _email_taken(db, values["email"])):
             errors.append({"line": line, "error": f"El correo {values['email']} ya existe."})

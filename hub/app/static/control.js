@@ -127,8 +127,12 @@
 
   async function render(view){
     clearInterval(logTimer); logTimer = null;
-    view.innerHTML = `<div class="page-heading"><div><h3>Servicios y configuración</h3><p>Todo lo del servidor se administra desde aquí: no hace falta abrir archivos ni consolas.</p></div></div>
-      <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button class="tab ${k===tab?'active':''}" data-tab="${k}" role="tab">${l}</button>`).join('')}</div><div id="control-body"><div class="empty">Cargando…</div></div>`;
+    // a client company only sets its own rules; the server, network, backups and updates belong to the platform
+    const platform = C().can('license.view');
+    const shown = platform ? tabs : tabs.filter(([k]) => k === 'general');
+    if (!shown.some(([k]) => k === tab)) tab = shown[0][0];
+    view.innerHTML = `<div class="page-heading"><div><h3>${platform ? 'Servicios y configuración' : 'Configuración'}</h3><p>${platform ? 'Todo lo del servidor se administra desde aquí: no hace falta abrir archivos ni consolas.' : 'Zona horaria y reglas de checada de tu empresa.'}</p></div></div>
+      <div class="tabs" role="tablist">${shown.map(([k,l])=>`<button class="tab ${k===tab?'active':''}" data-tab="${k}" role="tab">${l}</button>`).join('')}</div><div id="control-body"><div class="empty">Cargando…</div></div>`;
     view.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(view); } });
     const body = $('control-body');
     try {
@@ -215,7 +219,7 @@
 
   async function renderGeneral(body){
     const [s, b] = await Promise.all([C().api('/api/admin/system/settings'), C().api('/api/branding')]);
-    body.innerHTML = `<form class="form-card" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">Aparece en el inicio de sesión, el menú y los reportes.</p>
+    body.innerHTML = `<form class="form-card${C().can('license.view') ? '' : ' hidden'}" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">Aparece en el inicio de sesión, el menú y los reportes.</p>
       <div class="brand-editor"><div class="logo-box" id="logo-box">${b.has_logo?`<img src="/branding/logo?${Date.now()}" alt="Logotipo">`:'<span>Sin logotipo</span>'}</div>
       <div class="form-grid"><div class="field"><label>Nombre de la empresa</label><input name="company_name" maxlength="120" value="${esc(b.company_name)}"></div>
       <div class="field"><label>Leyenda</label><input name="tagline" maxlength="120" value="${esc(b.tagline)}"></div>

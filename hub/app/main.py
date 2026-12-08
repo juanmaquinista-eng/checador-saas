@@ -313,7 +313,8 @@ async def security_headers(request: Request, call_next):
 
 # 1.0.0 (SaaS): server, license, backups and the BioStar X connection belong to the platform (the principal company).
 PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/integrations/biostar", "/api/admin/platform",
-                  "/api/admin/biostar/sync", "/api/admin/biostar/pending-removals")
+                  "/api/admin/biostar/sync", "/api/admin/biostar/pending-removals",
+                  "/api/admin/branding")  # shortcut: one brand for the whole service; per-company logos come with signup
 COMPANY_SYSTEM_PATHS = ("/api/admin/system/settings",)  # filtered per company in settings_store
 
 
@@ -603,6 +604,7 @@ def _employee_directory_row(employee: BioStarEmployee, local_user: AppUser | Non
     access_status = _effective_mobile_access_status(employee, local_user, policy, set(active_fences))
     return {
         "biostar_user_id": employee.biostar_user_id,
+        "source": employee.source,
         "name": employee.name,
         "email": employee.email,
         "phone": employee.phone,
