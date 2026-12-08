@@ -46,6 +46,7 @@ GROUPS: dict[str, list[str]] = {
     ],
     "privacy": ["location_retention_days", "rejected_attempt_retention_days", "privacy_acceptance_required",
                 "gis_online_maps", "gis_geocoding_enabled"],
+    "report_mail": ["report_email_to", "report_email_frequency", "report_email_last"],
     "network": ["https_port", "tls_cert_file", "tls_key_file"],
     "mobile": ["mobile_public_url", "mobile_connection_mode", "mobile_invite_hours", "mobile_tunnel_app_only",
                "panel_allow_internet", "mobile_password_login",
@@ -56,7 +57,7 @@ SECRET_FIELDS = {"biostar_password", "smtp_password", "backup_password"}
 RESTART_FIELDS = {"https_port", "tls_cert_file", "tls_key_file"}
 EDITABLE = {name for fields in GROUPS.values() for name in fields}
 # 1.0.0 (SaaS): what each company sets for itself. Everything else is the platform's, set by the principal company.
-TENANT_FIELDS = {"app_timezone", *GROUPS["rules"], *GROUPS["privacy"],
+TENANT_FIELDS = {"app_timezone", *GROUPS["rules"], *GROUPS["privacy"], *GROUPS["report_mail"],
                  "mobile_invite_hours", "mobile_password_login", "mobile_require_device_auth"}
 # Stored per company too, but only the platform writes them (each company's own BioStar X connection).
 PLATFORM_COMPANY_FIELDS = set(GROUPS["biostar"])
