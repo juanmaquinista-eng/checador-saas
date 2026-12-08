@@ -203,6 +203,19 @@ class Holiday(TenantScoped, Base):
     name: Mapped[str] = mapped_column(String(120))
 
 
+class Leave(TenantScoped, Base):
+    """Vacation, paid or unpaid leave, or sick leave: those days are justified, never absences."""
+    __tablename__ = "leaves"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    biostar_user_id: Mapped[str] = mapped_column(String(80), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    start: Mapped[date] = mapped_column(Date, index=True)
+    end: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class BioStarEmployee(TenantScoped, Base):
     """The employee directory: a mirror of BioStar X (source «biostar») or people added in the panel (source «local»,
     ids that start with «L-»). The sync never touches local rows."""

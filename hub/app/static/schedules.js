@@ -106,5 +106,36 @@
     });
   }
 
-  window.CaneITSchedules = {render, openAssign};
+  const KINDS = {vacaciones: 'Vacaciones', permiso_con_goce: 'Permiso con goce', permiso_sin_goce: 'Permiso sin goce', incapacidad: 'Incapacidad'};
+
+  async function renderLeaves(view) {
+    const [leaves, people] = await Promise.all([C().api('/api/admin/leaves'), C().api('/api/admin/biostar/employees')]);
+    const edit = C().can('employees.edit');
+    view.innerHTML = `<div class="page-heading"><div><h3>Vacaciones y permisos</h3><p>Los días registrados aquí no cuentan como falta ni como retardo, y el reporte los muestra con su motivo.</p></div></div>
+      ${edit ? `<div class="sync-card"><h4>Registrar</h4><form id="lv-form" class="form-grid">
+        <div class="field"><label for="lv-person">Persona</label><select id="lv-person" name="biostar_user_id" required><option value="">Elige a la persona</option>${people.map((p) => `<option value="${esc(p.biostar_user_id)}">${esc(p.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="lv-kind">Tipo</label><select id="lv-kind" name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+        <div class="field"><label for="lv-start">Desde</label><input id="lv-start" name="start" type="date" required></div>
+        <div class="field"><label for="lv-end">Hasta</label><input id="lv-end" name="end" type="date" required></div>
+        <div class="field full"><label for="lv-note">Nota (opcional)</label><input id="lv-note" name="note" maxlength="300"></div>
+        <div class="form-actions full"><button class="btn btn-primary" type="submit">Registrar</button></div></form></div>` : ''}
+      <div class="table-card"><div class="table-toolbar"><h4>Este mes y los dos siguientes (${leaves.length})</h4></div><div class="table-scroll"><table><thead><tr><th>Persona</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Nota</th>${edit ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${leaves.map((l) => `<tr>
+        <td><strong>${esc(l.name)}</strong></td><td>${esc(l.kind_label)}</td><td>${esc(l.start)}</td><td>${esc(l.end)}</td><td>${esc(l.note || '')}</td>
+        ${edit ? `<td><button class="btn btn-secondary" data-leave="${l.id}">Cancelar</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="6" class="empty">No hay vacaciones ni permisos registrados en este periodo.</td></tr>'}</tbody></table></div></div>`;
+    if (!edit) return;
+    const f = view.querySelector('#lv-form');
+    f.start.addEventListener('change', () => { if (!f.end.value || f.end.value < f.start.value) f.end.value = f.start.value; });
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(f));
+      if (!body.note) delete body.note;
+      try { await C().api('/api/admin/leaves', {method: 'POST', body: JSON.stringify(body)}); C().toast('Registrado.'); await renderLeaves(view); } catch (err) { C().toast(err.message, true); }
+    });
+    view.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('¿Cancelar este registro? Esos días volverán a contar como laborables.')) return;
+      try { await C().api(`/api/admin/leaves/${b.dataset.leave}`, {method: 'DELETE'}); C().toast('Cancelado.'); await renderLeaves(view); } catch (err) { C().toast(err.message, true); }
+    }));
+  }
+
+  window.CaneITSchedules = {render, openAssign, renderLeaves};
 })();

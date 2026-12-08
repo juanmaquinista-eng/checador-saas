@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AppUser, BioStarEmployee, Holiday, StaffGroup
+from app.models import AppUser, BioStarEmployee, Holiday, Leave, StaffGroup
 from app.permissions import require_perm
 from app.services import audit
 
@@ -135,9 +135,11 @@ class AssignIn(BaseModel):
 def assign_schedule(employee_id: str, payload: AssignIn, staff: AppUser = Depends(require_perm("employees.edit")),
                     db: Session = Depends(get_db)):
     from app.biostar_sync import directory_entry
+    from app.scopes import ensure_in_scope
     employee = directory_entry(db, employee_id)
     if employee is None:
         raise HTTPException(404, "Empleado no encontrado.")
+    ensure_in_scope(db, staff, employee_id)
     if payload.group_id is not None and db.get(StaffGroup, payload.group_id) is None:
         raise HTTPException(404, "Grupo no encontrado.")
     had_schedule = bool(employee.schedule or employee.group_id)
@@ -187,6 +189,80 @@ def delete_holiday(holiday_id: int, staff: AppUser = Depends(require_perm("emplo
     audit(db, staff.id, "holidays.deleted", "holiday", str(holiday_id), str(holiday.day))
     db.commit()
     return {"deleted": True}
+
+
+# ------------------------------------------------------------------ vacations and leave
+LEAVE_KINDS = {"vacaciones": "Vacaciones", "permiso_con_goce": "Permiso con goce", "permiso_sin_goce": "Permiso sin goce",
+               "incapacidad": "Incapacidad"}
+
+
+class LeaveIn(BaseModel):
+    biostar_user_id: str = Field(min_length=1, max_length=80)
+    kind: str = Field(pattern="^(" + "|".join(LEAVE_KINDS) + ")$")
+    start: date
+    end: date
+    note: str | None = Field(default=None, max_length=300)
+
+
+def _leave_view(leave: Leave, names: dict[str, str]) -> dict:
+    return {"id": leave.id, "biostar_user_id": leave.biostar_user_id, "name": names.get(leave.biostar_user_id, leave.biostar_user_id),
+            "kind": leave.kind, "kind_label": LEAVE_KINDS[leave.kind], "start": leave.start.isoformat(), "end": leave.end.isoformat(),
+            "note": leave.note}
+
+
+@router.get("/leaves")
+def list_leaves(date_from: date | None = None, date_to: date | None = None, staff: AppUser = Depends(require_perm("employees.view")),
+                db: Session = Depends(get_db)):
+    from app.scopes import allowed_biostar_ids
+    start = date_from or today().replace(day=1)
+    end = date_to or start + timedelta(days=92)
+    allowed = allowed_biostar_ids(db, staff)
+    names = {e.biostar_user_id: e.name for e in db.query(BioStarEmployee)}
+    rows = db.query(Leave).filter(Leave.end >= start, Leave.start <= end).order_by(Leave.start)
+    return [_leave_view(r, names) for r in rows if allowed is None or r.biostar_user_id in allowed]
+
+
+@router.post("/leaves", status_code=201)
+def add_leave(payload: LeaveIn, staff: AppUser = Depends(require_perm("employees.edit")), db: Session = Depends(get_db)):
+    from app.biostar_sync import directory_entry
+    from app.scopes import ensure_in_scope
+    employee = directory_entry(db, payload.biostar_user_id)
+    if employee is None:
+        raise HTTPException(404, "Empleado no encontrado.")
+    ensure_in_scope(db, staff, payload.biostar_user_id)
+    if payload.end < payload.start or (payload.end - payload.start).days > 365:
+        raise HTTPException(422, "Revisa las fechas: la final va después de la inicial y el periodo es de un año como máximo.")
+    if db.query(Leave).filter(Leave.biostar_user_id == payload.biostar_user_id, Leave.end >= payload.start,
+                              Leave.start <= payload.end).first():
+        raise HTTPException(409, "Esa persona ya tiene vacaciones o un permiso en esas fechas.")
+    leave = Leave(**payload.model_dump(), created_by=staff.id)
+    db.add(leave)
+    db.flush()
+    audit(db, staff.id, "leaves.added", "leave", str(leave.id), f"{employee.name}: {leave.kind} {leave.start}..{leave.end}")
+    db.commit()
+    return _leave_view(leave, {employee.biostar_user_id: employee.name})
+
+
+@router.delete("/leaves/{leave_id}")
+def delete_leave(leave_id: int, staff: AppUser = Depends(require_perm("employees.edit")), db: Session = Depends(get_db)):
+    from app.scopes import ensure_in_scope
+    leave = db.get(Leave, leave_id)
+    if leave is None:
+        raise HTTPException(404, "Registro no encontrado.")
+    ensure_in_scope(db, staff, leave.biostar_user_id)
+    db.delete(leave)
+    audit(db, staff.id, "leaves.deleted", "leave", str(leave_id), f"{leave.biostar_user_id}: {leave.kind} {leave.start}..{leave.end}")
+    db.commit()
+    return {"deleted": True}
+
+
+def leaves_between(db: Session, start: date, end: date) -> dict[tuple[str, date], str]:
+    """(employee, day) -> kind, for every day of every leave that touches the range."""
+    out: dict[tuple[str, date], str] = {}
+    for leave in db.query(Leave).filter(Leave.end >= start, Leave.start <= end):
+        for day in days(max(start, leave.start), min(end, leave.end)):
+            out[(leave.biostar_user_id, day)] = leave.kind
+    return out
 
 
 def today() -> date:

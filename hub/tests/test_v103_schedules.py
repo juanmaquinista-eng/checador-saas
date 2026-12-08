@@ -73,6 +73,20 @@ def test_report_shows_late_arrivals_absences_and_respects_holidays():
         assert by_day[str(MONDAY + timedelta(days=3))]["absent"] is True
         assert data["totals"]["late_days"] == 1 and data["totals"]["absences"] == 2
 
+        thursday = str(MONDAY + timedelta(days=3))
+        leave = client.post("/api/admin/leaves", headers=h, json={"biostar_user_id": emp["id"], "kind": "vacaciones",
+                                                                  "start": thursday, "end": thursday})
+        assert leave.status_code == 201, leave.text
+        assert client.post("/api/admin/leaves", headers=h, json={"biostar_user_id": emp["id"], "kind": "incapacidad",
+                                                                 "start": str(MONDAY), "end": thursday}).status_code == 409
+        data = report()
+        thursday_row = next(row for row in data["rows"] if row["date"] == thursday)
+        assert thursday_row["absent"] is False and thursday_row["leave"] == "Vacaciones"
+        assert data["totals"]["absences"] == 1 and data["totals"]["leave_days"] == 1
+        assert [x["kind"] for x in client.get(f"/api/admin/leaves?date_from={MONDAY}", headers=h).json()] == ["vacaciones"]
+        assert client.delete(f"/api/admin/leaves/{leave.json()['id']}", headers=h).status_code == 200
+        assert report()["totals"]["absences"] == 2
+
         own = {"tolerance": 0, "days": {str(d): ["09:30", "18:30"] for d in range(5)}}
         assert client.put(f"/api/admin/directory/employees/{emp['id']}/schedule", headers=h,
                           json={"group_id": group.json()["id"], "schedule": own}).status_code == 200
