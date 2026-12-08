@@ -110,6 +110,7 @@ def _issue(db: Session, user: AppUser, session: MobileSession, *, keep_prev: boo
     session.token_version = int(user.token_version or 0)
     access = jwt.encode({
         "sub": str(user.id), "role": user.role.value, "sid": session.id, "typ": "mobile", "tv": session.token_version,
+        "tid": user.tenant_id,
         "gen": session.refresh_generation, "iat": now, "exp": now + timedelta(minutes=settings.access_token_minutes),
     }, settings.secret_key, algorithm="HS256")
     return {"access_token": access, "token_type": "bearer", "expires_in": settings.access_token_minutes * 60,

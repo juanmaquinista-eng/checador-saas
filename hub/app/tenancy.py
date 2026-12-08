@@ -7,8 +7,11 @@ before the user is known, background jobs, migrations) is unscoped: it sees ever
 """
 from __future__ import annotations
 
+import jwt
 from sqlalchemy import ForeignKey, event
 from sqlalchemy.orm import Mapped, ORMExecuteState, Session, declared_attr, mapped_column, with_loader_criteria
+
+from app.config import settings
 
 DEFAULT_TENANT_ID = 1  # the company every pre-SaaS installation's data belongs to
 _KEY = "tenant_id"
@@ -29,6 +32,18 @@ def set_tenant(db: Session, tenant_id: int) -> None:
 
 def tenant_of(db: Session) -> int | None:
     return db.info.get(_KEY)
+
+
+def tenant_from_bearer(authorization: str | None) -> int | None:
+    """Company of a signed panel or phone token, read before the endpoint runs so the whole request sees its
+    settings. Only a valid signature counts; the endpoint's own authentication still decides access."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    try:
+        tid = jwt.decode(authorization[7:], settings.secret_key, algorithms=["HS256"]).get("tid")
+    except jwt.InvalidTokenError:
+        return None
+    return tid if isinstance(tid, int) else None
 
 
 @event.listens_for(Session, "do_orm_execute")

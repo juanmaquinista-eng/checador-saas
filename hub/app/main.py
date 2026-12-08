@@ -29,7 +29,8 @@ from app.biostar import BioStarClient, BioStarError, get_tna_key
 from app.biostar_sync import synchronize_directory, source_employee_status
 from app.biostar_outbox import (bootstrap_legacy_outbox, process_outbox_cycle, outbox_summary, outbox_item_view, reconcile_item, requeue_item, ACCEPTED, UNCERTAIN, VERIFIED, FAILED, DUPLICATE_REVIEW, QUEUED, RETRY, PROCESSING)
 from app.migrations import run_migrations, find_duplicate_biostar_links
-from app.tenancy import DEFAULT_TENANT_ID
+from app.config import current_tenant
+from app.tenancy import DEFAULT_TENANT_ID, tenant_from_bearer
 from app import licensing
 from app import privacy as _privacy
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -291,11 +292,13 @@ async def security_headers(request: Request, call_next):
     request_id = new_request_id(request.headers.get("x-request-id"))
     token = REQUEST_ID.set(request_id)
     ip_token = CLIENT_IP.set(client_ip(request))
+    tenant_token = current_tenant.set(tenant_from_bearer(request.headers.get("authorization")))
     try:
         response = await _security_headers(request, call_next)
     finally:
         REQUEST_ID.reset(token)
         CLIENT_IP.reset(ip_token)
+        current_tenant.reset(tenant_token)
     response.headers["X-Request-ID"] = request_id
     return response
 

@@ -18,8 +18,9 @@ from cryptography.fernet import Fernet, InvalidToken
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.config import Settings, data_path, settings
+from app.config import TENANT_OVERRIDES, Settings, current_tenant, data_path, settings
 from app.models import AppSetting, AuditLog
+from app.tenancy import DEFAULT_TENANT_ID, tenant_of
 
 LOGGER = logging.getLogger("caneit.attendance.settings")
 PREFIX = "cfg:"
@@ -54,6 +55,19 @@ GROUPS: dict[str, list[str]] = {
 SECRET_FIELDS = {"biostar_password", "smtp_password", "backup_password"}
 RESTART_FIELDS = {"https_port", "tls_cert_file", "tls_key_file"}
 EDITABLE = {name for fields in GROUPS.values() for name in fields}
+# 1.0.0 (SaaS): what each company sets for itself. Everything else is the platform's, set by the principal company.
+TENANT_FIELDS = {"app_timezone", *GROUPS["rules"], *GROUPS["privacy"],
+                 "mobile_invite_hours", "mobile_password_login", "mobile_require_device_auth"}
+PLATFORM_ONLY = "Esta opción la administra el proveedor del servicio."
+
+
+def _company(tenant_id: int | None) -> int | None:
+    """The company whose own values apply, or None for the principal company (the shared values)."""
+    return tenant_id if tenant_id not in (None, DEFAULT_TENANT_ID) else None
+
+
+def _key(name: str, company: int | None) -> str:
+    return f"t{company}:{PREFIX}{name}" if company else PREFIX + name
 
 
 class SettingsError(ValueError):
@@ -118,8 +132,22 @@ def stored_values(db: Session) -> dict[str, Any]:
     return values
 
 
+def _load_company_values(db: Session) -> None:
+    TENANT_OVERRIDES.clear()
+    for row in db.query(AppSetting).filter(AppSetting.key.like("t%:" + PREFIX + "%")).all():
+        company, _, name = row.key.partition(":" + PREFIX)
+        if name not in TENANT_FIELDS or not company[1:].isdigit():
+            continue
+        try:
+            value = json.loads(row.value)
+            TENANT_OVERRIDES.setdefault(int(company[1:]), {})[name] = getattr(_validated({name: value}), name)
+        except (SettingsError, ValueError) as exc:
+            LOGGER.error("Valor de configuración de la empresa %s ignorado (%s): %s", company, name, exc)
+
+
 def load_overrides(db: Session) -> int:
     """Apply stored values to the running settings. Invalid values are skipped one by one."""
+    _load_company_values(db)
     values = stored_values(db)
     try:
         _apply(_validated(values))
@@ -140,17 +168,23 @@ def save(db: Session, values: dict[str, Any], *, actor_id: int | None, action: s
     unknown = set(values) - EDITABLE
     if unknown:
         raise SettingsError(f"Campos no editables: {', '.join(sorted(unknown))}.")
+    company = _company(tenant_of(db))
+    if company and set(values) - TENANT_FIELDS:
+        raise SettingsError(PLATFORM_ONLY)
     clean = {k: v for k, v in values.items() if not (k in SECRET_FIELDS and v in (None, ""))}
-    candidate = _validated(clean)
+    own = TENANT_OVERRIDES.get(company, {}) if company else {}
+    candidate = _validated({**own, **clean})
     changed: list[str] = []
     for name in clean:
         value = getattr(candidate, name)
-        if getattr(settings, name) == value and db.get(AppSetting, PREFIX + name) is not None:
+        key = _key(name, company)
+        current = own.get(name, getattr(settings, name)) if company else getattr(settings, name)
+        if current == value and db.get(AppSetting, key) is not None:
             continue
         stored = encrypt(str(value)) if name in SECRET_FIELDS else json.dumps(value, ensure_ascii=False)
-        row = db.get(AppSetting, PREFIX + name)
+        row = db.get(AppSetting, key)
         if row is None:
-            db.add(AppSetting(key=PREFIX + name, value=stored))
+            db.add(AppSetting(key=key, value=stored))
         else:
             row.value = stored
         changed.append(name)
@@ -158,7 +192,10 @@ def save(db: Session, values: dict[str, Any], *, actor_id: int | None, action: s
         db.add(AuditLog(actor_id=actor_id, action=action, entity="settings", entity_id=",".join(changed)[:80],
                         details="Campos: " + ", ".join(changed)))
     db.commit()
-    _apply(candidate)
+    if company:
+        TENANT_OVERRIDES.setdefault(company, {}).update({name: getattr(candidate, name) for name in clean})
+    else:
+        _apply(candidate)
     return changed
 
 
@@ -166,7 +203,10 @@ def public_view(group: str) -> dict[str, Any]:
     if group not in GROUPS:
         raise SettingsError("Grupo de configuración desconocido.")
     view: dict[str, Any] = {}
+    company = _company(current_tenant.get())
     for name in GROUPS[group]:
+        if company and name not in TENANT_FIELDS:
+            continue
         value = getattr(settings, name)
         view[name] = {"configured": bool(value)} if name in SECRET_FIELDS else value
     return view

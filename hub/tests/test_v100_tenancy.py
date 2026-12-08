@@ -129,3 +129,37 @@ def test_login_and_phone_activation_are_recorded_in_the_user_company(client, out
         last_login = db.query(AuditLog).filter(AuditLog.action == "auth.login").order_by(AuditLog.id.desc()).first()
         assert last_login.tenant_id == tenant_id
         assert db.query(MobileSession).filter(MobileSession.device_id == device).one().tenant_id == tenant_id
+
+
+def test_each_company_has_its_own_rules_and_cannot_touch_platform_settings():
+    _, other_admin, _ = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+        shared = client.get("/api/admin/system/settings", headers=mine).json()
+        before = shared["rules"]["max_gps_accuracy_m"]
+
+        r = client.put("/api/admin/system/settings/rules", headers=theirs, json={"max_gps_accuracy_m": before + 7})
+        assert r.status_code == 200, r.text
+        assert r.json()["values"]["max_gps_accuracy_m"] == before + 7
+        assert client.get("/api/admin/system/settings", headers=theirs).json()["rules"]["max_gps_accuracy_m"] == before + 7
+        assert client.get("/api/admin/system/settings", headers=mine).json()["rules"]["max_gps_accuracy_m"] == before
+        assert settings.max_gps_accuracy_m == before  # outside a request: the shared value
+
+        r = client.put("/api/admin/system/settings/backups", headers=theirs, json={"backup_retention_days": 3})
+        assert r.status_code == 422 and "proveedor" in r.text
+        assert "backups" not in {g for g, v in client.get("/api/admin/system/settings", headers=theirs).json().items() if v}
+
+
+def test_company_settings_survive_a_restart():
+    from app import settings_store
+    from app.config import TENANT_OVERRIDES
+    tenant_id, _, _ = _other_company()
+    with SessionLocal() as db:
+        set_tenant(db, tenant_id)
+        settings_store.save(db, {"shift_max_hours": 11}, actor_id=None)
+    TENANT_OVERRIDES.clear()
+    with SessionLocal() as db:
+        settings_store.load_overrides(db)
+    assert TENANT_OVERRIDES[tenant_id]["shift_max_hours"] == 11

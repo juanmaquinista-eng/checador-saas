@@ -80,7 +80,7 @@ def create_access_token(user: AppUser, scope: str = FULL, minutes: int | None = 
     import secrets
     # 0.9.1: "typ" keeps panel and phone tokens apart; "jti" lets «Cerrar sesión» revoke this token.
     payload = {"sub": str(user.id), "role": user.role.value, "tv": int(user.token_version or 0), "scope": scope,
-               "typ": "panel", "jti": secrets.token_urlsafe(18),
+               "typ": "panel", "jti": secrets.token_urlsafe(18), "tid": user.tenant_id,
                "iat": now, "exp": now + timedelta(minutes=minutes or settings.access_token_minutes)}
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
 
