@@ -42,14 +42,26 @@ def hm(minutes: int) -> str:
 def notes(row: dict) -> tuple[str, str | None]:
     """The plain-language note of a report row and the colour of its main case."""
     said, kind = [], None
-    if row["absent"]:
+    if row["late_absence"]:
+        said.append(f"Falta por retardo mayor: llegó {hm(row['late_minutes'])} tarde, más de lo que permite la empresa.")
+        kind = "absent"
+    elif row["absent"]:
         said.append(f"Falta: no checó en un día laborable (horario {row['scheduled']}).")
         kind = "absent"
     if row["leave"]:
         said.append(f"Día justificado: {row['leave']}.")
         kind = kind or "leave"
-    if row["late_minutes"]:
+    if row["late_minutes"] and not row["late_absence"]:
         said.append(f"Retardo de {hm(row['late_minutes'])} después de la hora de entrada (pasó la tolerancia).")
+        kind = kind or "late"
+    if row["lates_absence"]:
+        said.append("Este retardo completa los retardos que la empresa cuenta como una falta.")
+        kind = "absent"
+    if row["early_minutes"]:
+        said.append(f"Salida anticipada: {hm(row['early_minutes'])} antes de la hora de salida.")
+        kind = kind or "late"
+    if row["lunch_extra_minutes"]:
+        said.append(f"Comida de {hm(row['break_minutes'])}: {hm(row['lunch_extra_minutes'])} más de lo permitido.")
         kind = kind or "late"
     if row["incomplete"]:
         said.append("Registro incompleto: falta la entrada o la salida.")
@@ -65,7 +77,25 @@ def notes(row: dict) -> tuple[str, str | None]:
         kind = kind or "overtime"
     if row["to_review"]:
         said.append("Checadas muy próximas: revisar en el detalle.")
+    if row["waived"]:
+        said.append(f"Penalización quitada por un administrador: {row['comment']}")
+        kind = "leave"
+    elif row["comment"]:
+        said.append(f"Comentario: {row['comment']}")
     return " ".join(said), kind
+
+
+def rules_text() -> str:
+    s, said = settings, []
+    if s.late_absence_enabled:
+        said.append(f"llegar más de {s.late_absence_minutes} min tarde es falta")
+    if s.lates_to_absence_enabled:
+        said.append(f"cada {s.lates_to_absence_count} retardos en el {'mes' if s.lates_to_absence_period == 'month' else 'quincena'} suman una falta")
+    if s.early_leave_enabled:
+        said.append(f"salir antes de la hora es incidencia (tolerancia {s.early_leave_tolerance} min)")
+    if s.lunch_enabled:
+        said.append(f"comida de {s.lunch_minutes} min con {s.lunch_tolerance} min de tolerancia")
+    return ("; ".join(said) + ".").capitalize() if said else "Solo la tolerancia de entrada de cada horario."
 
 
 def _sheet(wb: Workbook, title: str, header: list[str], rows: list[list], widths: list[int]):
@@ -108,7 +138,7 @@ def report_xlsx(report: dict, company: str) -> bytes:
         p["worked"] += r["worked_minutes"]
         p["days"] += 1 if r["events"] else 0
         p["late"] += 1 if r["late_minutes"] else 0
-        p["absent"] += 1 if r["absent"] else 0
+        p["absent"] += 1 if r["absent"] or r["lates_absence"] else 0
         p["leave"] += 1 if r["leave"] else 0
         p["incomplete"] += 1 if r["incomplete"] else 0
         p["double"] += r["overtime_double_minutes"]
@@ -132,12 +162,14 @@ def report_xlsx(report: dict, company: str) -> bytes:
                     f"{t['overtime_unauthorized_hours']} h extra sin autorizar."],
         ["Retardo", "Entrada después de la hora del horario más su tolerancia; los minutos se cuentan desde la hora de entrada."],
         ["Falta", "Día laborable de su horario sin ninguna checada, que no es festivo ni está justificado. El día en curso no cuenta."],
+        ["Reglas de la empresa", rules_text()],
+        ["Penalización quitada", "Un administrador quitó el retardo, la falta o la incidencia de ese día; su comentario explica por qué."],
         ["Vacaciones o permiso", "Días registrados en «Vacaciones y permisos»: justifican la ausencia."],
         ["Horas extra", "Tiempo trabajado más allá del turno; en descanso o festivo, todo lo trabajado. Solo se pagan los minutos "
                         "autorizados para esa persona y ese día."],
         ["Dobles y triples", f"Cada semana, las horas extra autorizadas se pagan dobles hasta {settings.overtime_double_hours_week} h "
                              "y triples después (lo fija cada empresa en Configuración > Reglas)."],
-        ["Colores", "Rojo: falta · Amarillo: retardo · Gris: día justificado · Naranja: registro incompleto · Verde: horas extra."],
+        ["Colores", "Rojo: falta · Amarillo: retardo, salida anticipada o comida larga · Gris: día justificado · Naranja: registro incompleto · Verde: horas extra."],
     ], [22, 110])
     for row in legend.iter_rows(min_row=2):
         row[1].alignment = Alignment(wrap_text=True, vertical="top")

@@ -24,8 +24,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import AppUser, BioStarEmployee, BioStarEvent, Geofence, Punch, StaffGroup
-from app.schedules import (LEAVE_KINDS, days, expected_hours, extra_minutes, holidays_between, late_minutes, leaves_between,
-                            overtime_between, schedule_of, split_overtime, today)
+from app.schedules import (LEAVE_KINDS, days, early_minutes, expected_hours, extra_minutes, holidays_between, late_minutes,
+                            leaves_between, notes_between, overtime_between, schedule_of, split_overtime, today)
 
 MATCH_WINDOW = timedelta(seconds=max(3, settings.biostar_outbox_verification_window_seconds))
 SOURCE_LABELS = {"device": "Checador BioStar X", "mobile": "Móvil (en BioStar X)", "mobile_pending": "Móvil (pendiente de BioStar X)"}
@@ -196,6 +196,7 @@ def attendance_report(db: Session, date_from: date, date_to: date, *, biostar_us
     holidays = holidays_between(db, date_from, date_to)
     leaves = leaves_between(db, date_from, date_to)
     authorized = overtime_between(db, date_from, date_to)
+    notes = notes_between(db, date_from, date_to)
     grouped: dict[tuple[str, date], list[dict[str, Any]]] = defaultdict(list)
     for item in collect_events(db, date_from, date_to, biostar_user_id=biostar_user_id):
         grouped[(item["biostar_user_id"], item["local"].date())].append(item)
@@ -211,14 +212,26 @@ def attendance_report(db: Session, date_from: date, date_to: date, *, biostar_us
         schedule = schedule_of(emp, groups)
         expected = expected_hours(schedule, day, holidays)
         leave = leaves.get((uid, day))
+        note = notes.get((uid, day))
         extra = extra_minutes(expected, summary["worked_minutes"], summary["break_minutes"]) if summary["events"] else 0
-        return {"biostar_user_id": uid, "name": emp.name if emp else uid, "department": emp.department if emp else None,
-                "date": day.isoformat(), **summary, "scheduled": f"{expected[0]}-{expected[1]}" if expected else None,
-                "late_minutes": late_minutes(schedule, expected, summary["first_in"]) if expected and not leave else 0,
-                "absent": not summary["events"] and bool(expected) and not leave,
-                "leave": LEAVE_KINDS[leave] if leave else None,
-                # only overtime approved for that person and day is paid
-                "overtime_minutes": extra, "overtime_paid_minutes": min(extra, authorized.get((uid, day), 0))}
+        rules = expected and summary["events"] and not leave
+        late = late_minutes(schedule, expected, summary["first_in"]) if rules else 0
+        early = early_minutes(expected, summary["last_out"]) if rules and settings.early_leave_enabled else 0
+        lunch = summary["break_minutes"] - settings.lunch_minutes if settings.lunch_enabled \
+            and summary["break_minutes"] > settings.lunch_minutes + settings.lunch_tolerance else 0
+        late_absence = bool(settings.late_absence_enabled and late > settings.late_absence_minutes)
+        out = {"biostar_user_id": uid, "name": emp.name if emp else uid, "department": emp.department if emp else None,
+               "date": day.isoformat(), **summary, "scheduled": f"{expected[0]}-{expected[1]}" if expected else None,
+               "late_minutes": late, "late_absence": late_absence,
+               "absent": (not summary["events"] and bool(expected) and not leave) or late_absence,
+               "early_minutes": early if early > settings.early_leave_tolerance else 0, "lunch_extra_minutes": lunch,
+               "lates_absence": False, "leave": LEAVE_KINDS[leave] if leave else None,
+               "waived": bool(note and note.waived), "comment": note.comment if note else None,
+               # only overtime approved for that person and day is paid
+               "overtime_minutes": extra, "overtime_paid_minutes": min(extra, authorized.get((uid, day), 0))}
+        if out["waived"]:  # an administrator removed this day's penalties; the comment says why
+            out.update(late_minutes=0, late_absence=False, absent=False, early_minutes=0, lunch_extra_minutes=0)
+        return out
 
     rows = [row(uid, day, summarize_day(items)) for (uid, day), items in grouped.items() if wanted(uid, employees.get(uid))]
     # A scheduled working day with no event at all is an absence; today is not over yet, so it never counts.
@@ -232,6 +245,15 @@ def attendance_report(db: Session, date_from: date, date_to: date, *, biostar_us
                 rows.append(row(uid, day, dict(NO_EVENTS)))
     split_overtime(rows, settings.overtime_double_hours_week)
     rows.sort(key=lambda row: (row["date"], row["name"].lower()))
+    if settings.lates_to_absence_enabled:
+        # shortcut: only late arrivals inside the report's range count; report whole months or fortnights to match the rule
+        count: dict[tuple[str, str], int] = defaultdict(int)
+        for r in rows:
+            if r["late_minutes"] and not r["absent"]:
+                d = date.fromisoformat(r["date"])
+                period = f"{d:%Y-%m}" + ("" if settings.lates_to_absence_period == "month" else ("a" if d.day <= 15 else "b"))
+                count[(r["biostar_user_id"], period)] += 1
+                r["lates_absence"] = count[(r["biostar_user_id"], period)] % settings.lates_to_absence_count == 0
     totals = {
         "employees": len({row["biostar_user_id"] for row in rows}),
         "days": len(rows),
@@ -240,7 +262,10 @@ def attendance_report(db: Session, date_from: date, date_to: date, *, biostar_us
         "pending_in_biostar": sum(row["pending_in_biostar"] for row in rows),
         "to_review": sum(row["to_review"] for row in rows),
         "late_days": sum(1 for row in rows if row["late_minutes"]),
-        "absences": sum(1 for row in rows if row["absent"]),
+        "absences": sum(1 for row in rows if row["absent"] or row["lates_absence"]),
+        "early_days": sum(1 for row in rows if row["early_minutes"]),
+        "lunch_days": sum(1 for row in rows if row["lunch_extra_minutes"]),
+        "waived_days": sum(1 for row in rows if row["waived"]),
         "leave_days": sum(1 for row in rows if row["leave"]),
         "overtime_paid_hours": round(sum(row["overtime_paid_minutes"] for row in rows) / 60, 2),
         "overtime_unauthorized_hours": round(sum(row["overtime_minutes"] - row["overtime_paid_minutes"] for row in rows) / 60, 2),
@@ -276,12 +301,16 @@ def report_csv(report: dict[str, Any]) -> str:
     writer.writerow(["Fecha", "ID BioStar X", "Empleado", "Departamento", "Entrada", "Salida", "Horas trabajadas",
                      "Minutos de descanso", "Eventos", "Incompleto", "Fuentes", "Pendientes en BioStar X",
                      "Horario", "Minutos de retardo", "Falta", "Vacaciones o permiso",
-                     "Minutos extra trabajados", "Minutos extra autorizados", "Minutos extra dobles", "Minutos extra triples"])
+                     "Minutos extra trabajados", "Minutos extra autorizados", "Minutos extra dobles", "Minutos extra triples",
+                     "Minutos de salida anticipada", "Minutos de más en comida", "Retardos acumulados = falta",
+                     "Penalización quitada", "Comentario"])
     for row in report["rows"]:
         writer.writerow([row["date"], csv_safe(row["biostar_user_id"]), csv_safe(row["name"]), csv_safe(row["department"] or ""), row["first_in"] or "",
                          row["last_out"] or "", f'{row["worked_hours"]:.2f}', row["break_minutes"], row["events"],
                          "Sí" if row["incomplete"] else "No", " + ".join(SOURCE_LABELS[s] for s in row["sources"]),
                          row["pending_in_biostar"], row["scheduled"] or "", row["late_minutes"], "Sí" if row["absent"] else "No",
                          row["leave"] or "", row["overtime_minutes"], row["overtime_paid_minutes"],
-                         row["overtime_double_minutes"], row["overtime_triple_minutes"]])
+                         row["overtime_double_minutes"], row["overtime_triple_minutes"], row["early_minutes"],
+                         row["lunch_extra_minutes"], "Sí" if row["lates_absence"] else "No", "Sí" if row["waived"] else "No",
+                         csv_safe(row["comment"] or "")])
     return "﻿" + out.getvalue()  # BOM so Excel opens accents correctly

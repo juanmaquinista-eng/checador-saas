@@ -208,6 +208,17 @@ class Settings(BaseSettings):
     shift_max_hours: int = 16
     # 1.0.0: authorized overtime of a week paid double up to these hours, triple beyond (Mexican LFT: 9)
     overtime_double_hours_week: int = Field(default=9, ge=0, le=60)
+    # 1.0.0: late-arrival rules each company switches on and tunes
+    late_absence_enabled: bool = False
+    late_absence_minutes: int = Field(default=30, ge=1, le=600)  # an entry later than this counts as an absence
+    lates_to_absence_enabled: bool = False
+    lates_to_absence_count: int = Field(default=3, ge=2, le=20)  # every N late arrivals in the period = 1 absence
+    lates_to_absence_period: str = Field(default="month", pattern="^(month|fortnight)$")
+    early_leave_enabled: bool = False
+    early_leave_tolerance: int = Field(default=0, ge=0, le=120)
+    lunch_enabled: bool = False
+    lunch_minutes: int = Field(default=60, ge=10, le=240)
+    lunch_tolerance: int = Field(default=10, ge=0, le=120)
     # 1.0.0: attendance report e-mailed as Excel; frequency off | weekly | biweekly | monthly
     report_email_to: str = Field(default="", max_length=1000)
     report_email_frequency: str = Field(default="off", pattern="^(off|weekly|biweekly|monthly)$")

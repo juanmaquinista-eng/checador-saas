@@ -32,6 +32,8 @@ MODULES: list[tuple[str, str, list[tuple[str, str]]]] = [
                              ("photo", "Ver foto de evidencia")]),
     ("reports", "Reportes", [("view", "Ver"), ("export", "Exportar"), ("sync", "Leer eventos de BioStar X"),
                               ("mail", "Enviar por correo")]),
+    ("attendance", "Reglas de asistencia", [("edit", "Configurar reglas de retardo"),
+                                            ("waive", "Quitar penalizaciones y comentar")]),
     ("anomalies", "Anomalías", [("view", "Ver"), ("approve", "Revisar y cerrar")]),
     ("geofences", "Geocercas", [("view", "Ver"), ("create", "Crear"), ("edit", "Editar"), ("delete", "Eliminar")]),
     ("users", "Usuarios del panel", [("view", "Ver"), ("create", "Crear"), ("edit", "Editar y restablecer"),
