@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
+from app.tenancy import SharedOrTenant, TenantScoped
 
 
 def utcnow():
@@ -30,10 +31,21 @@ class SyncStatus(str, enum.Enum):
     UNCERTAIN = "uncertain"
 
 
-class AppUser(Base):
-    __tablename__ = "app_users"
+class Tenant(Base):
+    """A customer company. Every TenantScoped row belongs to exactly one."""
+    __tablename__ = "tenants"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    username: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AppUser(TenantScoped, Base):
+    __tablename__ = "app_users"
+    __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_app_users_tenant_username"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(80), index=True)
     full_name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.EMPLOYEE)
@@ -59,12 +71,12 @@ class AppUser(Base):
     totp_last_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
-class AccessRole(Base):
+class AccessRole(SharedOrTenant, Base):
     """A set of panel permissions plus a data scope. Built-in roles cannot be deleted."""
     __tablename__ = "access_roles"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     key: Mapped[str] = mapped_column(String(60), unique=True, index=True)
-    name: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(80))  # unique per company, checked by the panel
     description: Mapped[str] = mapped_column(String(300), default="")
     permissions: Mapped[list] = mapped_column(JSON, default=list)
     scope_mode: Mapped[str] = mapped_column(String(20), default="assigned")  # all | assigned
@@ -74,7 +86,7 @@ class AccessRole(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
-class PasswordResetToken(Base):
+class PasswordResetToken(TenantScoped, Base):
     """Single-use e-mail reset link. Only the SHA-256 of the token is stored."""
     __tablename__ = "password_reset_tokens"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -85,7 +97,7 @@ class PasswordResetToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class PasswordResetRequest(Base):
+class PasswordResetRequest(TenantScoped, Base):
     """A user asked an administrator to reset their password."""
     __tablename__ = "password_reset_requests"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -98,7 +110,7 @@ class PasswordResetRequest(Base):
     note: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
-class Geofence(Base):
+class Geofence(TenantScoped, Base):
     __tablename__ = "geofences"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), index=True)
@@ -114,7 +126,7 @@ class Geofence(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class Punch(Base):
+class Punch(TenantScoped, Base):
     __tablename__ = "punches"
     __table_args__ = (UniqueConstraint("idempotency_key", name="uq_punch_idempotency"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -137,7 +149,7 @@ class Punch(Base):
     geofence: Mapped[Geofence] = relationship()
 
 
-class AttendanceAttempt(Base):
+class AttendanceAttempt(TenantScoped, Base):
     __tablename__ = "attendance_attempts"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     employee_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True, index=True)
@@ -149,7 +161,7 @@ class AttendanceAttempt(Base):
     device_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
 
 
-class AuditLog(Base):
+class AuditLog(TenantScoped, Base):
     __tablename__ = "audit_logs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True, index=True)
@@ -170,7 +182,7 @@ class GeocodeCache(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
-class BioStarEmployee(Base):
+class BioStarEmployee(TenantScoped, Base):
     """Local, non-sensitive mirror of BioStar X's employee directory."""
     __tablename__ = "biostar_employees"
     biostar_user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
@@ -191,7 +203,7 @@ class BioStarEmployee(Base):
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
-class MobileAccessPolicy(Base):
+class MobileAccessPolicy(TenantScoped, Base):
     """CANE-IT-only permissions for remote attendance; never written to BioStar X."""
     __tablename__ = "mobile_access_policies"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -205,7 +217,7 @@ class MobileAccessPolicy(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
-class BioStarSyncRun(Base):
+class BioStarSyncRun(TenantScoped, Base):
     __tablename__ = "biostar_sync_runs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     trigger: Mapped[str] = mapped_column(String(20), default="manual")
@@ -221,7 +233,7 @@ class BioStarSyncRun(Base):
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
 
 
-class EventOutbox(Base):
+class EventOutbox(TenantScoped, Base):
     """Durable outbox for attendance events destined for BioStar X.
 
     Statuses: queued, processing, retry, accepted, uncertain, verified,
@@ -263,7 +275,7 @@ class LicenseState(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class BioStarEvent(Base):
+class BioStarEvent(TenantScoped, Base):
     """Read-only local copy of BioStar X attendance events (any device)."""
     __tablename__ = "biostar_events"
     event_id: Mapped[str] = mapped_column(String(80), primary_key=True)
@@ -287,7 +299,7 @@ class BioStarEventCursor(Base):
     last_stored: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class MobileSession(Base):
+class MobileSession(TenantScoped, Base):
     """Refresh-token session for the native mobile app (token stored hashed)."""
     __tablename__ = "mobile_sessions"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -317,7 +329,7 @@ class MobileSession(Base):
     device_key_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class MobileEnrollment(Base):
+class MobileEnrollment(TenantScoped, Base):
     """0.9.0 · one-time activation code (sent by e-mail as a QR or shown on screen). Only its SHA-256 is stored."""
     __tablename__ = "mobile_enrollments"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -339,7 +351,7 @@ class MobileEnrollment(Base):
     email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class SupervisorScope(Base):
+class SupervisorScope(TenantScoped, Base):
     """Which employees a supervisor may see/manage (by BioStar X department or user group)."""
     __tablename__ = "supervisor_scopes"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -350,7 +362,7 @@ class SupervisorScope(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
-class PunchFlag(Base):
+class PunchFlag(TenantScoped, Base):
     """Anomalies detected on accepted punches, for human review (never auto-deleted)."""
     __tablename__ = "punch_flags"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -363,7 +375,7 @@ class PunchFlag(Base):
     review_note: Mapped[str | None] = mapped_column(String(400), nullable=True)
 
 
-class PunchPhoto(Base):
+class PunchPhoto(TenantScoped, Base):
     """0.9.3 · Selfie taken by the app's front camera when the punch was signed.
 
     The image itself is a file under ``evidence/`` encrypted with AES-256-GCM (key in ``security/evidence.key``).
@@ -400,7 +412,7 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
-class PrivacyAcceptance(Base):
+class PrivacyAcceptance(TenantScoped, Base):
     __tablename__ = "privacy_acceptances"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     app_user_id: Mapped[int] = mapped_column(ForeignKey("app_users.id"), index=True)

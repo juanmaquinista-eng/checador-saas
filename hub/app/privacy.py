@@ -148,6 +148,26 @@ def apply_retention(db: Session, now: datetime | None = None) -> dict[str, int]:
     return {"locations_removed": anonymized, "attempts_deleted": int(deleted or 0), "photos_deleted": photos}
 
 
+def apply_retention_all_companies(now: datetime | None = None) -> dict[int, dict[str, int]]:
+    """Each company's retention, with its own retention days."""
+    from app.config import current_tenant
+    from app.db import SessionLocal
+    from app.models import Tenant
+    from app.tenancy import set_tenant
+    with SessionLocal() as db:
+        company_ids = [row.id for row in db.query(Tenant.id).order_by(Tenant.id)]
+    results = {}
+    for company_id in company_ids:
+        token = current_tenant.set(company_id)
+        try:
+            with SessionLocal() as db:
+                set_tenant(db, company_id)
+                results[company_id] = apply_retention(db, now)
+        finally:
+            current_tenant.reset(token)
+    return results
+
+
 def export_employee(db: Session, user: AppUser) -> dict[str, Any]:
     punches = db.query(Punch).filter(Punch.employee_id == user.id).order_by(Punch.recorded_at).all()
     attempts = db.query(AttendanceAttempt).filter(AttendanceAttempt.employee_id == user.id).order_by(AttendanceAttempt.attempted_at).all()

@@ -22,7 +22,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import permissions as perms
-from app.account import (_iso, clean_email, close_sessions, lock_remaining_minutes, new_temporary_password, set_password,
+from app.account import (_iso, clean_email, ensure_email_free, close_sessions, lock_remaining_minutes, new_temporary_password, set_password,
                          requires_2fa)
 from app.config import settings
 from app.db import get_db
@@ -34,6 +34,7 @@ from app.security import ensure_new_password, hash_password
 from app.services import audit
 
 from app.security import require_confirmation
+from app.tenancy import ALL_TENANTS, DEFAULT_TENANT_ID, tenant_of
 router = APIRouter(prefix="/api/admin/access")
 log_router = APIRouter(prefix="/api/admin/security-log")
 
@@ -143,6 +144,8 @@ def _guard_target(db: Session, actor: AppUser, target: AppUser) -> None:
 
 
 def _guard_role_edit(db: Session, actor: AppUser, role: AccessRole) -> None:
+    if role.tenant_id is None and tenant_of(db) not in (None, DEFAULT_TENANT_ID):
+        raise HTTPException(403, "Los roles incluidos son de todo el servicio. Duplica el rol para personalizarlo.")
     if actor.role == Role.ADMIN:
         return
     if role.builtin:
@@ -222,7 +225,7 @@ def _unique_name(db: Session, name: str, exclude: int | None = None) -> None:
 def _new_key(db: Session, name: str) -> str:
     base = "custom-" + perms.slug(name)
     key, n = base, 2
-    while db.query(AccessRole).filter(AccessRole.key == key).first():
+    while db.query(AccessRole).filter(AccessRole.key == key).execution_options(**ALL_TENANTS).first():
         key, n = f"{base}-{n}", n + 1
     return key
 
@@ -392,7 +395,11 @@ def create_access_user(payload: UserIn, actor: AppUser = Depends(require_perm("u
     password = payload.password or new_temporary_password()
     ensure_username(payload.username)
     ensure_new_password(password, payload.username, payload.full_name)
-    user = AppUser(username=payload.username, full_name=payload.full_name.strip(), email=clean_email(payload.email),
+    email = clean_email(payload.email)
+    if not email and tenant_of(db) not in (None, DEFAULT_TENANT_ID):
+        raise HTTPException(422, "Escribe el correo: es con lo que la persona entra al panel.")
+    ensure_email_free(db, email)
+    user = AppUser(username=payload.username, full_name=payload.full_name.strip(), email=email,
                    password_hash=hash_password(password), role=Role.SUPERVISOR, active=True, must_change_password=True)
     role = _assign_role(db, actor, user, payload.role_id)
     _guard_scope_lists(db, actor, payload.departments, payload.user_group_ids)
@@ -439,6 +446,9 @@ def update_access_user(user_id: int, payload: UserUpdateIn, actor: AppUser = Dep
             db.rollback()
             raise HTTPException(403, "No puedes ampliar tu propio alcance.")
     user.full_name, user.email, user.active = payload.full_name.strip(), clean_email(payload.email), payload.active
+    if not user.email and tenant_of(db) not in (None, DEFAULT_TENANT_ID):
+        raise HTTPException(422, "Escribe el correo: es con lo que la persona entra al panel.")
+    ensure_email_free(db, user.email, user.id)
     scope = _save_scope(db, user, payload.departments, payload.user_group_ids)
     new_role = perms.role_of(db, user)
     after = {"nombre": user.full_name, "correo": user.email, "rol": new_role.name if new_role else None, "activo": user.active,

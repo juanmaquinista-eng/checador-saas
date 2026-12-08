@@ -1,3 +1,4 @@
+from contextvars import ContextVar
 from functools import lru_cache
 import base64
 import binascii
@@ -82,6 +83,13 @@ def _default_database_url() -> str:
     if INSTALLED:
         return f"sqlite:///{(DATA_DIR / 'attendance.db').as_posix()}"
     return "sqlite:///./attendance.db"
+
+
+# 1.0.0 (SaaS): the company of the current request and each company's own values for the per-company fields
+# (see settings_store.TENANT_FIELDS). Only the shared ``settings`` object reads them; other instances never do.
+current_tenant: ContextVar[int | None] = ContextVar("current_tenant", default=None)
+TENANT_OVERRIDES: dict[int, dict] = {}
+_SHARED: list = []
 
 
 class Settings(BaseSettings):
@@ -460,9 +468,21 @@ def normalize_public_url(value: str) -> str:
     return f"https://{host}{':' + str(port) if port and port != 443 else ''}"
 
 
+def _tenant_value(self, name: str):
+    if name[0] != "_" and _SHARED and self is _SHARED[0]:
+        values = TENANT_OVERRIDES.get(current_tenant.get())
+        if values and name in values:
+            return values[name]
+    return BaseSettings.__getattribute__(self, name)
+
+
+Settings.__getattribute__ = _tenant_value
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
 
 
 settings = get_settings()
+_SHARED.append(settings)

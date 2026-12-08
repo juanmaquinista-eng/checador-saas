@@ -46,6 +46,7 @@ from app.models import AppUser, BioStarEmployee, MobileEnrollment, MobileSession
 from app.permissions import require_perm
 from app.scopes import ensure_in_scope
 from app.services import audit
+from app.tenancy import set_tenant
 
 LOGGER = logging.getLogger("caneit.attendance.mobile_enroll")
 router = APIRouter()
@@ -440,6 +441,7 @@ def _lookup(db: Session, request: Request, raw: str) -> MobileEnrollment:
     if row is None:
         _register_failure(request)
         raise HTTPException(404, GENERIC_INVALID)
+    set_tenant(db, row.tenant_id)
     return row
 
 
