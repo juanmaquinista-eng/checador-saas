@@ -203,6 +203,19 @@ class Holiday(TenantScoped, Base):
     name: Mapped[str] = mapped_column(String(120))
 
 
+class OvertimeAuthorization(TenantScoped, Base):
+    """Overtime someone approved for one person and day; only approved overtime is paid."""
+    __tablename__ = "overtime_authorizations"
+    __table_args__ = (UniqueConstraint("tenant_id", "biostar_user_id", "day", name="uq_overtime_tenant_person_day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    biostar_user_id: Mapped[str] = mapped_column(String(80), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    minutes: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Leave(TenantScoped, Base):
     """Vacation, paid or unpaid leave, or sick leave: those days are justified, never absences."""
     __tablename__ = "leaves"

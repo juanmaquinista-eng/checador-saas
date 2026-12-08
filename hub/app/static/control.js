@@ -16,6 +16,7 @@
       {name:'duplicate_window_seconds', label:'Ventana anti-duplicado (s)', type:'number'},
       {name:'punch_sequence_enforced', label:'Exigir el orden entrada → comida → salida', type:'bool'},
       {name:'shift_max_hours', label:'Duración máxima de turno (h)', type:'number', help:'Si alguien olvida checar la salida, después de estas horas puede volver a checar la entrada.'},
+      {name:'overtime_double_hours_week', label:'Horas extra dobles por semana', type:'number', help:'Las horas extra autorizadas de cada semana se pagan dobles hasta este número; las que pasen, triples. La Ley Federal del Trabajo marca 9.'},
       {name:'anomaly_max_speed_kmh', label:'Velocidad para marcar desplazamiento imposible (km/h)', type:'number'},
       {name:'anomaly_min_distance_m', label:'Distancia mínima para evaluar desplazamiento (m)', type:'number'},
       {name:'mobile_single_device', label:'Un solo teléfono por empleado', type:'bool'},

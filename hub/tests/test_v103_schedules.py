@@ -96,3 +96,47 @@ def test_report_shows_late_arrivals_absences_and_respects_holidays():
         assert "Minutos de retardo" in csv and "Falta" in csv
         assert client.delete(f"/api/admin/groups/{group.json()['id']}", headers=h).status_code == 200
         assert client.get("/api/admin/groups", headers=h).json() == []
+
+
+def test_overtime_split_double_then_triple_per_week():
+    from app.schedules import extra_minutes, split_overtime
+    assert extra_minutes(("09:00", "18:00"), worked=600, breaks=60) == 120
+    assert extra_minutes(("22:00", "06:00"), worked=480, breaks=0) == 0  # night shift
+    assert extra_minutes(None, worked=300, breaks=0) == 300  # day off: all of it is extra
+    rows = [{"biostar_user_id": "A", "date": str(MONDAY + timedelta(days=d)), "overtime_paid_minutes": 300} for d in (0, 1, 7)]
+    split_overtime(rows, 9)
+    assert [(r["overtime_double_minutes"], r["overtime_triple_minutes"]) for r in rows] == [(300, 0), (240, 60), (300, 0)]
+
+
+def test_only_authorized_overtime_is_paid_and_the_company_sets_double_hours():
+    tid, admin, fence = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        h = _login(client, admin, PASSWORD)
+        group = client.post("/api/admin/groups", headers=h, json={"name": "Planta", "schedule": WEEK}).json()
+        emp = client.post("/api/admin/directory/employees", headers=h, json={"name": "Juan Paz"}).json()
+        client.put(f"/api/admin/directory/employees/{emp['id']}/schedule", headers=h, json={"group_id": group["id"]})
+        with SessionLocal() as db:
+            set_tenant(db, tid)
+            user = AppUser(username=f"juan{uuid4().hex[:6]}", full_name="Juan Paz", password_hash="x", role=Role.EMPLOYEE,
+                           biostar_user_id=emp["id"])
+            db.add(user)
+            db.flush()
+            _punch(db, user, fence, MONDAY, "09:00", PunchType.ENTRY)
+            _punch(db, user, fence, MONDAY, "20:00", PunchType.EXIT)  # two hours past 18:00
+            db.commit()
+        auth = {"biostar_user_id": emp["id"], "day": str(MONDAY), "minutes": 60}
+        assert client.post("/api/admin/overtime", headers=h, json=auth).status_code == 201
+        assert client.post("/api/admin/overtime", headers=h, json=auth).status_code == 409
+
+        def monday():
+            r = client.get(f"/api/admin/reports/attendance?date_from={MONDAY}&date_to={MONDAY}", headers=h).json()
+            return r["rows"][0], r["totals"]
+
+        row, totals = monday()
+        assert (row["overtime_minutes"], row["overtime_paid_minutes"], row["overtime_double_minutes"]) == (120, 60, 60)
+        assert totals["overtime_unauthorized_hours"] == 1.0
+        r = client.put("/api/admin/system/settings/rules", headers=h, json={"overtime_double_hours_week": 0})
+        assert r.status_code == 200, r.text
+        row, _ = monday()
+        assert (row["overtime_double_minutes"], row["overtime_triple_minutes"]) == (0, 60)

@@ -137,5 +137,34 @@
     }));
   }
 
-  window.CaneITSchedules = {render, openAssign, renderLeaves};
+  const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+
+  async function renderOvertime(view) {
+    const [rows, people] = await Promise.all([C().api('/api/admin/overtime'), C().api('/api/admin/biostar/employees')]);
+    const edit = C().can('employees.edit');
+    view.innerHTML = `<div class="page-heading"><div><h3>Horas extra</h3><p>Solo se pagan las horas extra autorizadas para esa persona y ese día. El reporte separa las dobles de las triples según la regla de tu empresa (Configuración).</p></div></div>
+      ${edit ? `<div class="sync-card"><h4>Autorizar</h4><form id="ot-form" class="form-grid">
+        <div class="field"><label for="ot-person">Persona</label><select id="ot-person" name="biostar_user_id" required><option value="">Elige a la persona</option>${people.map((p) => `<option value="${esc(p.biostar_user_id)}">${esc(p.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="ot-day">Día</label><input id="ot-day" name="day" type="date" required></div>
+        <div class="field"><label for="ot-hours">Horas autorizadas</label><input id="ot-hours" type="number" min="0.25" max="12" step="0.25" value="1" required></div>
+        <div class="field"><label for="ot-note">Motivo (opcional)</label><input id="ot-note" name="note" maxlength="300"></div>
+        <div class="form-actions full"><button class="btn btn-primary" type="submit">Autorizar</button></div></form></div>` : ''}
+      <div class="table-card"><div class="table-toolbar"><h4>Autorizaciones de este mes y los dos siguientes (${rows.length})</h4></div><div class="table-scroll"><table><thead><tr><th>Persona</th><th>Día</th><th>Horas</th><th>Motivo</th>${edit ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr>
+        <td><strong>${esc(r.name)}</strong></td><td>${esc(r.day)}</td><td>${hm(r.minutes)}</td><td>${esc(r.note || '')}</td>
+        ${edit ? `<td><button class="btn btn-secondary" data-ot="${r.id}">Cancelar</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="5" class="empty">No hay horas extra autorizadas en este periodo.</td></tr>'}</tbody></table></div></div>`;
+    if (!edit) return;
+    const f = view.querySelector('#ot-form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = {biostar_user_id: f.biostar_user_id.value, day: f.day.value, minutes: Math.round(Number(f.querySelector('#ot-hours').value) * 60)};
+      if (f.note.value.trim()) body.note = f.note.value.trim();
+      try { await C().api('/api/admin/overtime', {method: 'POST', body: JSON.stringify(body)}); C().toast('Horas extra autorizadas.'); await renderOvertime(view); } catch (err) { C().toast(err.message, true); }
+    });
+    view.querySelectorAll('[data-ot]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('¿Cancelar esta autorización? Esas horas dejarán de pagarse como extra.')) return;
+      try { await C().api(`/api/admin/overtime/${b.dataset.ot}`, {method: 'DELETE'}); C().toast('Autorización cancelada.'); await renderOvertime(view); } catch (err) { C().toast(err.message, true); }
+    }));
+  }
+
+  window.CaneITSchedules = {render, openAssign, renderLeaves, renderOvertime, hm};
 })();

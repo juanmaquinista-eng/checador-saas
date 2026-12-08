@@ -40,7 +40,7 @@ GROUPS: dict[str, list[str]] = {
         "smtp_username", "smtp_password", "smtp_starttls", "smtp_from", "alert_email_to",
     ],
     "rules": [
-        "max_gps_accuracy_m", "duplicate_window_seconds", "punch_sequence_enforced", "shift_max_hours",
+        "max_gps_accuracy_m", "duplicate_window_seconds", "punch_sequence_enforced", "shift_max_hours", "overtime_double_hours_week",
         "anomaly_max_speed_kmh", "anomaly_min_distance_m", "mobile_single_device", "mobile_refresh_token_days",
         "photo_evidence_mode", "photo_evidence_retention_days",
     ],

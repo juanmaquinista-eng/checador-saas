@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AppUser, BioStarEmployee, Holiday, Leave, StaffGroup
+from app.models import AppUser, BioStarEmployee, Holiday, Leave, OvertimeAuthorization, StaffGroup
 from app.permissions import require_perm
 from app.services import audit
 
@@ -263,6 +263,92 @@ def leaves_between(db: Session, start: date, end: date) -> dict[tuple[str, date]
         for day in days(max(start, leave.start), min(end, leave.end)):
             out[(leave.biostar_user_id, day)] = leave.kind
     return out
+
+
+# ------------------------------------------------------------------ overtime
+class OvertimeIn(BaseModel):
+    biostar_user_id: str = Field(min_length=1, max_length=80)
+    day: date
+    minutes: int = Field(ge=15, le=720)
+    note: str | None = Field(default=None, max_length=300)
+
+
+def _overtime_view(row: OvertimeAuthorization, names: dict[str, str]) -> dict:
+    return {"id": row.id, "biostar_user_id": row.biostar_user_id, "name": names.get(row.biostar_user_id, row.biostar_user_id),
+            "day": row.day.isoformat(), "minutes": row.minutes, "note": row.note,
+            "created_at": row.created_at.isoformat() if row.created_at else None}
+
+
+@router.get("/overtime")
+def list_overtime(date_from: date | None = None, date_to: date | None = None, staff: AppUser = Depends(require_perm("employees.view")),
+                  db: Session = Depends(get_db)):
+    from app.scopes import allowed_biostar_ids
+    start = date_from or today().replace(day=1)
+    end = date_to or start + timedelta(days=92)
+    allowed = allowed_biostar_ids(db, staff)
+    names = {e.biostar_user_id: e.name for e in db.query(BioStarEmployee)}
+    rows = db.query(OvertimeAuthorization).filter(OvertimeAuthorization.day >= start, OvertimeAuthorization.day <= end)
+    return [_overtime_view(r, names) for r in rows.order_by(OvertimeAuthorization.day)
+            if allowed is None or r.biostar_user_id in allowed]
+
+
+@router.post("/overtime", status_code=201)
+def authorize_overtime(payload: OvertimeIn, staff: AppUser = Depends(require_perm("employees.edit")), db: Session = Depends(get_db)):
+    from app.biostar_sync import directory_entry
+    from app.scopes import ensure_in_scope
+    employee = directory_entry(db, payload.biostar_user_id)
+    if employee is None:
+        raise HTTPException(404, "Empleado no encontrado.")
+    ensure_in_scope(db, staff, payload.biostar_user_id)
+    if db.query(OvertimeAuthorization).filter(OvertimeAuthorization.biostar_user_id == payload.biostar_user_id,
+                                              OvertimeAuthorization.day == payload.day).first():
+        raise HTTPException(409, "Esa persona ya tiene horas extra autorizadas ese día; cancélalas para cambiarlas.")
+    row = OvertimeAuthorization(**payload.model_dump(), created_by=staff.id)
+    db.add(row)
+    db.flush()
+    audit(db, staff.id, "overtime.authorized", "overtime", str(row.id), f"{employee.name}: {row.day} {row.minutes} min")
+    db.commit()
+    return _overtime_view(row, {employee.biostar_user_id: employee.name})
+
+
+@router.delete("/overtime/{overtime_id}")
+def cancel_overtime(overtime_id: int, staff: AppUser = Depends(require_perm("employees.edit")), db: Session = Depends(get_db)):
+    from app.scopes import ensure_in_scope
+    row = db.get(OvertimeAuthorization, overtime_id)
+    if row is None:
+        raise HTTPException(404, "Autorización no encontrada.")
+    ensure_in_scope(db, staff, row.biostar_user_id)
+    db.delete(row)
+    audit(db, staff.id, "overtime.cancelled", "overtime", str(overtime_id), f"{row.biostar_user_id}: {row.day} {row.minutes} min")
+    db.commit()
+    return {"deleted": True}
+
+
+def overtime_between(db: Session, start: date, end: date) -> dict[tuple[str, date], int]:
+    return {(r.biostar_user_id, r.day): r.minutes
+            for r in db.query(OvertimeAuthorization).filter(OvertimeAuthorization.day >= start, OvertimeAuthorization.day <= end)}
+
+
+def extra_minutes(expected: tuple[str, str] | None, worked: int, breaks: int) -> int:
+    """Time beyond the scheduled shift; on a day off (or holiday) every worked minute is extra."""
+    if not expected:
+        return worked
+    start, end = (datetime.strptime(h, "%H:%M") for h in expected)
+    shift = int((end - start).total_seconds() // 60) % 1440  # a night shift ends the next day
+    return max(0, worked + breaks - shift)
+
+
+def split_overtime(rows: list[dict], double_hours_week: int) -> None:
+    """Paid overtime of each person's week is double up to the company's hours, triple beyond. Adds the fields to rows.
+    shortcut: a week cut by the report's start only counts the days inside the report; start reports on a Monday."""
+    used: dict[tuple[str, int, int], int] = {}
+    for row in sorted(rows, key=lambda r: r["date"]):
+        week = date.fromisoformat(row["date"]).isocalendar()
+        key = (row["biostar_user_id"], week[0], week[1])
+        double = min(row["overtime_paid_minutes"], max(0, double_hours_week * 60 - used.get(key, 0)))
+        used[key] = used.get(key, 0) + row["overtime_paid_minutes"]
+        row["overtime_double_minutes"] = double
+        row["overtime_triple_minutes"] = row["overtime_paid_minutes"] - double
 
 
 def today() -> date:
