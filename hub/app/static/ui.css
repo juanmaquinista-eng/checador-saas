@@ -241,3 +241,4 @@ button.user-chip:hover{background:#eef2f8}
 .btn-photo{padding:6px 10px;font-size:12px}
 .evidence-summary{margin-top:10px;font-size:var(--fs-xs);color:var(--hint)}
 .form-grid>.full{grid-column:1/-1}
+.week-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px 12px;align-items:center}

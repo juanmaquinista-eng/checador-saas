@@ -232,6 +232,11 @@ def _m0010_biostar_per_company(conn: Connection) -> None:
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_biostar_event_cursor_tenant_id ON biostar_event_cursor (tenant_id)"))
 
 
+def _m0011_schedules(conn: Connection) -> None:
+    """Groups and holidays are new tables (create_all); the directory gets the group and its own schedule."""
+    _add_columns(conn, {"biostar_employees": [("group_id", "INTEGER"), ("schedule", "JSON"), ("schedule_since", "DATE")]})
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -243,6 +248,7 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0008", "Usuarios y roles personalizados por empresa", _m0008_users_and_roles_per_company),
     ("0009", "Directorio de empleados propio; BioStar X opcional por empresa", _m0009_own_directory),
     ("0010", "Cada empresa con su propio BioStar X", _m0010_biostar_per_company),
+    ("0011", "Grupos de personal y horarios", _m0011_schedules),
 ]
 
 

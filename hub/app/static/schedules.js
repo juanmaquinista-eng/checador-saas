@@ -1,0 +1,110 @@
+/* CANE-IT · Grupos y horarios (1.0.0). Uses window.CaneIT from app.js. */
+(() => {
+  const C = () => window.CaneIT;
+  const esc = (v) => C().esc(v);
+  const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const OFFICE = {tolerance: 10, days: {0: ['09:00', '18:00'], 1: ['09:00', '18:00'], 2: ['09:00', '18:00'], 3: ['09:00', '18:00'], 4: ['09:00', '18:00']}};
+
+  // The week as seven rows: a day without the box ticked is a day off.
+  function weekFields(schedule) {
+    const s = schedule || OFFICE;
+    return `<div class="field full"><label>Días y horas de trabajo</label><div class="week-grid">${DAYS.map((name, i) => {
+      const h = (s.days || {})[i];
+      return `<label class="check-line"><input type="checkbox" data-day="${i}" ${h ? 'checked' : ''}> ${name}</label>
+        <input type="time" data-start="${i}" value="${h ? h[0] : '09:00'}" aria-label="Entrada del ${name.toLowerCase()}">
+        <input type="time" data-end="${i}" value="${h ? h[1] : '18:00'}" aria-label="Salida del ${name.toLowerCase()}">`;
+    }).join('')}</div></div>
+    <div class="field"><label for="sch-tolerance">Tolerancia de entrada (minutos)</label><input id="sch-tolerance" type="number" min="0" max="120" value="${s.tolerance ?? 10}"></div>`;
+  }
+
+  function readWeek(root) {
+    const days = {};
+    root.querySelectorAll('[data-day]').forEach((box) => {
+      const i = box.dataset.day;
+      if (box.checked) days[i] = [root.querySelector(`[data-start="${i}"]`).value, root.querySelector(`[data-end="${i}"]`).value];
+    });
+    return {tolerance: Number(root.querySelector('#sch-tolerance').value || 0), days};
+  }
+
+  const summary = (s) => {
+    const on = Object.keys(s.days || {}).map(Number).sort();
+    if (!on.length) return 'Sin días de trabajo';
+    const hours = [...new Set(on.map((d) => s.days[d].join('–')))];
+    return `${on.map((d) => DAYS[d].slice(0, 3)).join(', ')}: ${hours.length === 1 ? hours[0] : 'horas distintas por día'}`;
+  };
+
+  async function render(view) {
+    const year = new Date().getFullYear();
+    const [groups, holidays] = await Promise.all([C().api('/api/admin/groups'), C().api(`/api/admin/holidays?year=${year}`)]);
+    const edit = C().can('employees.edit');
+    view.innerHTML = `<div class="page-heading"><div><h3>Grupos y horarios</h3><p>Cada grupo comparte un horario. Asígnalo a cada persona desde el Directorio de empleados; ahí también puedes darle un horario propio.</p></div>${edit ? '<div class="actions"><button id="grp-new" class="btn btn-primary">Nuevo grupo</button></div>' : ''}</div>
+      <div id="grp-form-holder"></div>
+      <div class="table-card"><div class="table-toolbar"><h4>Grupos (${groups.length})</h4></div><div class="table-scroll"><table><thead><tr><th>Grupo</th><th>Horario</th><th>Tolerancia</th><th>Personas</th>${edit ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${groups.map((g) => `<tr>
+        <td><strong>${esc(g.name)}</strong></td><td>${esc(summary(g.schedule))}</td><td>${g.schedule.tolerance} min</td><td>${g.members}</td>
+        ${edit ? `<td class="employee-actions"><button class="btn btn-secondary" data-edit="${g.id}">Editar</button><button class="btn btn-danger" data-delete="${g.id}">Eliminar</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="5" class="empty">Todavía no hay grupos. Crea uno para empezar a medir retardos y faltas.</td></tr>`}</tbody></table></div></div>
+      <div class="table-card"><div class="table-toolbar"><div><h4>Días festivos ${year}</h4><small class="muted">Ese día nadie tiene falta.</small></div>${edit ? `<form id="hol-form" class="employee-toolbar"><input name="day" type="date" required aria-label="Fecha" class="search-input"><input name="name" required minlength="2" maxlength="120" placeholder="Motivo, por ejemplo Navidad" aria-label="Motivo" class="search-input"><button class="btn btn-primary" type="submit">Agregar</button></form>` : ''}</div>
+      <div class="table-scroll"><table><thead><tr><th>Fecha</th><th>Motivo</th>${edit ? '<th>Acciones</th>' : ''}</tr></thead><tbody>${holidays.map((h) => `<tr><td>${esc(h.day)}</td><td>${esc(h.name)}</td>${edit ? `<td><button class="btn btn-secondary" data-holiday="${h.id}">Quitar</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="3" class="empty">Sin días festivos registrados este año.</td></tr>'}</tbody></table></div></div>`;
+    if (!edit) return;
+    view.querySelector('#grp-new').addEventListener('click', () => openGroup(view, null));
+    view.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openGroup(view, groups.find((g) => g.id === Number(b.dataset.edit)))));
+    view.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', async () => {
+      const g = groups.find((x) => x.id === Number(b.dataset.delete));
+      if (!confirm(`¿Eliminar el grupo ${g.name}? ${g.members} persona(s) se quedarán sin horario de grupo.`)) return;
+      try { await C().api(`/api/admin/groups/${g.id}`, {method: 'DELETE'}); C().toast('Grupo eliminado.'); await render(view); } catch (err) { C().toast(err.message, true); }
+    }));
+    view.querySelector('#hol-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await C().api('/api/admin/holidays', {method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)))}); C().toast('Día festivo agregado.'); await render(view); } catch (err) { C().toast(err.message, true); }
+    });
+    view.querySelectorAll('[data-holiday]').forEach((b) => b.addEventListener('click', async () => {
+      try { await C().api(`/api/admin/holidays/${b.dataset.holiday}`, {method: 'DELETE'}); await render(view); } catch (err) { C().toast(err.message, true); }
+    }));
+  }
+
+  function openGroup(view, group) {
+    const holder = view.querySelector('#grp-form-holder');
+    holder.innerHTML = `<div class="sync-card"><h4>${group ? 'Editar grupo' : 'Nuevo grupo'}</h4><form id="grp-form" class="form-grid">
+      <div class="field"><label for="grp-name">Nombre del grupo</label><input id="grp-name" name="name" required minlength="2" maxlength="120" value="${esc(group?.name || '')}" placeholder="Por ejemplo Oficina o Turno matutino"></div>
+      ${weekFields(group?.schedule)}
+      <div class="form-actions full"><button type="button" class="btn btn-secondary" id="grp-cancel">Cancelar</button><button class="btn btn-primary" type="submit">Guardar grupo</button></div></form></div>`;
+    const f = holder.querySelector('#grp-form');
+    holder.querySelector('#grp-cancel').addEventListener('click', () => { holder.innerHTML = ''; });
+    f.name.focus();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = JSON.stringify({name: f.name.value, schedule: readWeek(f)});
+      try {
+        await C().api(group ? `/api/admin/groups/${group.id}` : '/api/admin/groups', {method: group ? 'PUT' : 'POST', body});
+        C().toast('Grupo guardado.');
+        await render(view);
+      } catch (err) { C().toast(err.message, true); }
+    });
+  }
+
+  // From the directory: the person's group, or a schedule of their own that wins over the group's.
+  async function openAssign(holder, employee, done) {
+    const groups = await C().api('/api/admin/groups');
+    holder.innerHTML = `<div class="modal-backdrop" role="presentation"><section class="access-modal" role="dialog" aria-modal="true" aria-labelledby="asg-title"><div class="modal-header"><div><h3 id="asg-title">Horario de ${esc(employee.name)}</h3><p>Sus retardos y faltas cuentan desde hoy.</p></div><button type="button" class="modal-close" data-close aria-label="Cerrar">×</button></div>
+      <form id="asg-form" class="form-grid"><div class="field full"><label for="asg-group">Grupo</label><select id="asg-group"><option value="">Sin grupo</option>${groups.map((g) => `<option value="${g.id}" ${g.id === employee.group_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>
+      <div class="field full"><label class="check-line"><input type="checkbox" id="asg-own" ${employee.schedule ? 'checked' : ''}> Horario propio (en lugar del de su grupo)</label></div>
+      <div id="asg-week" class="form-grid full ${employee.schedule ? '' : 'hidden'}">${weekFields(employee.schedule)}</div>
+      <div class="form-actions full"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Guardar horario</button></div></form></section></div>`;
+    const close = () => { holder.innerHTML = ''; };
+    holder.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
+    const own = holder.querySelector('#asg-own');
+    own.addEventListener('change', () => holder.querySelector('#asg-week').classList.toggle('hidden', !own.checked));
+    holder.querySelector('#asg-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const group = holder.querySelector('#asg-group').value;
+      try {
+        await C().api(`/api/admin/directory/employees/${encodeURIComponent(employee.biostar_user_id)}/schedule`, {method: 'PUT',
+          body: JSON.stringify({group_id: group ? Number(group) : null, schedule: own.checked ? readWeek(holder.querySelector('#asg-week')) : null})});
+        C().toast('Horario guardado.');
+        close();
+        await done();
+      } catch (err) { C().toast(err.message, true); }
+    });
+  }
+
+  window.CaneITSchedules = {render, openAssign};
+})();
