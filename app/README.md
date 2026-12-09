@@ -105,8 +105,9 @@ distribuyas a empleados, pesa 74 MB en lugar de 48 MB.
 flutter pub get
 flutter analyze && flutter test
 # Android firmado con la llave de CANE-IT (requiere android/key.properties, ver FIRMA.md)
-flutter build apk --release --target-platform android-arm,android-arm64   # APK para descarga directa
-flutter build appbundle --release                                         # AAB para Google Play
+# --obfuscate cambia los nombres del código Dart; los símbolos para leer errores quedan en build/symbols (no se publican)
+flutter build apk --release --obfuscate --split-debug-info=build/symbols --target-platform android-arm,android-arm64   # APK para descarga directa
+flutter build appbundle --release --obfuscate --split-debug-info=build/symbols                                         # AAB para Google Play
 ```
 
 APK para emuladores de PC (añade x86_64; x86 de 32 bits nunca se empaca porque Flutter no tiene motor x86):
@@ -122,7 +123,7 @@ Apple solo permite compilar apps de iPhone en macOS con Xcode.
 
 1. Una cuenta de **Apple Developer Program** (99 USD al año) a nombre de CANE-IT.
 2. En *Certificates, Identifiers & Profiles*, registrar el identificador `mx.caneit.asistencia`.
-3. En una Mac con la versión actual de Xcode: `flutter build ipa --release` y subir el resultado con Transporter. También
+3. En una Mac con la versión actual de Xcode: `flutter build ipa --release --obfuscate --split-debug-info=build/symbols` y subir el resultado con Transporter. También
    sirve **Codemagic** (compila en la nube conectando la cuenta de Apple, sin Mac propia).
 4. Distribución recomendada para clientes empresariales: **App Store como app no listada** (*Unlisted App*, solo se
    encuentra con el enlace) o **Custom App** por Apple Business Manager.

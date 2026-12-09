@@ -1,0 +1,12 @@
+# Avisa con un PR cuando una dependencia tiene una versión nueva o una corrección de seguridad.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /hub
+    schedule: {interval: weekly}
+  - package-ecosystem: pub
+    directory: /app
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
