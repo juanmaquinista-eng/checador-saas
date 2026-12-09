@@ -87,7 +87,7 @@
 
   window.CaneIT = { api, toast, esc, dateFmt, state, can, initials, afterLogin: (data) => afterLogin(data), logout: (show) => logout(show), refreshUser: () => refreshUser(), reloadView: () => navigate(state.view), go: (view) => navigate(view) };
   function showLogin(){ $('login-view').classList.remove('hidden'); $('app-view').classList.add('hidden'); }
-  function showApp(){ $('login-view').classList.add('hidden'); $('app-view').classList.remove('hidden'); $('user-name').textContent=state.user.full_name; $('user-role').textContent=state.user.role_name||'Empleado'; $('user-avatar').textContent=initials(state.user.full_name); document.querySelectorAll('#navigation [data-view]').forEach(el=>el.classList.toggle('hidden',!canView(el.dataset.view))); if(window.CaneITAccess)window.CaneITAccess.badge(); }
+  function showApp(){ $('login-view').classList.add('hidden'); $('app-view').classList.remove('hidden'); $('user-name').textContent=state.user.full_name; $('user-role').textContent=state.user.role_name||'Empleado'; $('user-avatar').textContent=initials(state.user.full_name); document.querySelectorAll('#navigation [data-view]').forEach(el=>el.classList.toggle('hidden',!canView(el.dataset.view))); titles.control=can('license.view')?'Servicios y configuración':'Configuración'; document.querySelector('#navigation [data-view=control]').textContent=titles.control; if(window.CaneITAccess)window.CaneITAccess.badge(); }
   async function refreshUser(){ state.user=await api('/api/auth/me'); showApp(); return state.user; }
   async function afterLogin(data){
     state.token=data.access_token; state.user=data.user; sessionStorage.setItem('attendance_token',state.token);

@@ -1184,9 +1184,12 @@ def punch_photo_image(punch_id: int, staff: AppUser = Depends(require_perm("punc
 
 
 @app.get("/api/admin/evidence/summary")
-def evidence_summary(_: AppUser = Depends(require_perm("system.view", "punches.photo", any_of=True)), db: Session = Depends(get_db)):
+def evidence_summary(user: AppUser = Depends(require_perm("system.view", "punches.photo", any_of=True)), db: Session = Depends(get_db)):
     from app import evidence as _evidence
-    return _evidence.summary(db)
+    summary = _evidence.summary(db)
+    if user.tenant_id != DEFAULT_TENANT_ID:
+        summary.pop("folder")  # the server's disk is the platform's business
+    return summary
 
 
 def _pinned_view() -> dict | None:

@@ -121,3 +121,18 @@ def test_a_taken_email_cannot_be_invited(client, mails):
     r = client.post("/api/admin/platform/companies/invite", headers=_platform(client),
                     json={"name": "Otra", "slug": f"otra-{uuid4().hex[:6]}", "admin_email": taken})
     assert r.status_code == 409
+
+
+def test_a_client_company_sets_its_app_rules_but_not_the_platform_ones(client):
+    from tests.test_v100_tenancy import PASSWORD, _other_company
+    tid, admin, _ = _other_company()
+    h = _login(client, admin, PASSWORD)
+    view = client.get("/api/admin/system/settings", headers=h).json()
+    assert set(view["mobile"]) == {"mobile_invite_hours", "mobile_password_login", "mobile_require_device_auth"}
+    assert "privacy_acceptance_required" not in view["privacy"]
+    r = client.put("/api/admin/system/settings/mobile", headers=h, json={"mobile_invite_hours": 12})
+    assert r.status_code == 200, r.text
+    assert TENANT_OVERRIDES[tid]["mobile_invite_hours"] == 12
+    assert client.put("/api/admin/system/settings/privacy", headers=h, json={"privacy_acceptance_required": False}).status_code in (403, 422)
+    assert "folder" not in client.get("/api/admin/evidence/summary", headers=h).json()
+    assert "folder" in client.get("/api/admin/evidence/summary", headers=_platform(client)).json()

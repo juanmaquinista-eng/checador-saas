@@ -87,7 +87,7 @@
   }
 
   function formHtml(group, title, desc, values, extra=''){
-    return `<form class="form-card cfg-form" data-group="${group}"><h4>${esc(title)}</h4>${desc?`<p class="helper">${desc}</p>`:''}<div class="form-grid">${FIELDS[group].map(f=>fieldHtml(f, values[f.name])).join('')}</div><div class="form-actions">${extra}<button class="btn btn-primary" type="submit">Guardar</button></div></form>`;
+    return `<form class="form-card cfg-form" data-group="${group}"><h4>${esc(title)}</h4>${desc?`<p class="helper">${desc}</p>`:''}<div class="form-grid">${FIELDS[group].filter(f=>f.name in values).map(f=>fieldHtml(f, values[f.name])).join('')}</div><div class="form-actions">${extra}<button class="btn btn-primary" type="submit">Guardar</button></div></form>`;
   }
 
   function readForm(form){
@@ -253,7 +253,7 @@
 
   async function renderGeneral(body){
     const [s, b] = await Promise.all([C().api('/api/admin/system/settings'), C().api('/api/branding')]);
-    body.innerHTML = `<form class="form-card${C().state.user.role === 'admin' ? '' : ' hidden'}" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">Aparece en el inicio de sesión, el menú y los reportes.</p>
+    body.innerHTML = `<form class="form-card${C().state.user.role === 'admin' ? '' : ' hidden'}" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">${C().can('license.view') ? 'Aparece en el inicio de sesión, el menú y los reportes.' : 'Aparece en el menú de tu panel y en los correos que reciben tus empleados.'}</p>
       <div class="brand-editor"><div class="logo-box" id="logo-box">${b.has_logo?`<img src="${b.logo_url}${b.logo_url.includes('?') ? '&' : '?'}v=${Date.now()}" alt="Logotipo">`:'<span>Sin logotipo</span>'}</div>
       <div class="form-grid"><div class="field"><label>Nombre de la empresa</label><input name="company_name" maxlength="120" value="${esc(b.company_name)}"></div>
       <div class="field"><label>Leyenda</label><input name="tagline" maxlength="120" value="${esc(b.tagline)}"></div>
@@ -262,7 +262,8 @@
       <div class="form-actions">${b.has_logo?'<button type="button" class="btn btn-secondary" id="logo-remove">Quitar logotipo</button>':''}<button class="btn btn-primary" type="submit">Guardar</button></div></form>
       ${formHtml('general','Región','', s.general)}
       ${formHtml('rules','Reglas de checada','Se aplican de inmediato a la app y al portal.', s.rules)}
-      ${formHtml('privacy','Privacidad y retención','El texto del aviso se edita en «Salud y respaldos».', s.privacy)}
+      ${C().can('license.view') ? '' : formHtml('mobile','App de los empleados','Cómo activan y usan la app tus empleados.', s.mobile)}
+      ${formHtml('privacy','Privacidad y retención', C().can('license.view') ? 'El texto del aviso se edita en «Salud y respaldos».' : 'El aviso que ven tus empleados se arma con tu razón social, domicilio y contacto ARCO.', s.privacy)}
       ${Object.keys(s.legal||{}).length ? formHtml('legal','Datos legales del proveedor','Llenan los <a href="/legal/terminos" target="_blank" rel="noopener">términos</a>, el <a href="/legal/privacidad" target="_blank" rel="noopener">aviso de privacidad</a>, la <a href="/legal/cookies" target="_blank" rel="noopener">política de cookies</a> y la <a href="/legal/reembolso" target="_blank" rel="noopener">de reembolso</a>. Los textos son borradores: revísalos con un abogado.', s.legal) : ''}`;
     bindForms(body);
     if (Object.keys(s.legal||{}).length) legalEditor(body).catch(err => C().toast(err.message, true));
@@ -286,7 +287,7 @@
     if (r.mode === 'off' && !r.stored) return;
     const mb = r.stored_bytes >= 1048576 ? `${(r.stored_bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(r.stored_bytes / 1024))} KB`;
     const p = document.createElement('p'); p.className = 'evidence-summary';
-    p.textContent = `Fotos de evidencia guardadas: ${r.stored.toLocaleString('es-MX')} (${mb}), cifradas en ${r.folder}. No viajan en el respaldo diario: copia esa carpeta con el respaldo de archivos del servidor.`;
+    p.textContent = `Fotos de evidencia guardadas: ${r.stored.toLocaleString('es-MX')} (${mb}), cifradas.` + (r.folder ? ` Están en ${r.folder} y no viajan en el respaldo diario: copia esa carpeta con el respaldo de archivos del servidor.` : '');
     form.querySelector('.form-grid').after(p);
   }
 
