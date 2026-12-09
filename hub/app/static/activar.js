@@ -20,7 +20,7 @@
   function render(info) {
     if (info.company) { $('company').textContent = info.company; document.title = 'Activar · ' + info.company; }
     if (info.has_logo) {
-      var img = new Image(); img.alt = info.company || 'Logotipo'; img.src = '/branding/logo';
+      var img = new Image(); img.alt = info.company || 'Logotipo'; img.src = info.logo_url || '/branding/logo';
       img.onload = function () { $('logo-box').replaceChildren(img); };
     }
     var scheme = info.scheme || 'caneitasistencia';

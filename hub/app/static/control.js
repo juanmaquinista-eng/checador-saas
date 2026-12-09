@@ -253,8 +253,8 @@
 
   async function renderGeneral(body){
     const [s, b] = await Promise.all([C().api('/api/admin/system/settings'), C().api('/api/branding')]);
-    body.innerHTML = `<form class="form-card${C().can('license.view') ? '' : ' hidden'}" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">Aparece en el inicio de sesión, el menú y los reportes.</p>
-      <div class="brand-editor"><div class="logo-box" id="logo-box">${b.has_logo?`<img src="/branding/logo?${Date.now()}" alt="Logotipo">`:'<span>Sin logotipo</span>'}</div>
+    body.innerHTML = `<form class="form-card${C().state.user.role === 'admin' ? '' : ' hidden'}" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">Aparece en el inicio de sesión, el menú y los reportes.</p>
+      <div class="brand-editor"><div class="logo-box" id="logo-box">${b.has_logo?`<img src="${b.logo_url}${b.logo_url.includes('?') ? '&' : '?'}v=${Date.now()}" alt="Logotipo">`:'<span>Sin logotipo</span>'}</div>
       <div class="form-grid"><div class="field"><label>Nombre de la empresa</label><input name="company_name" maxlength="120" value="${esc(b.company_name)}"></div>
       <div class="field"><label>Leyenda</label><input name="tagline" maxlength="120" value="${esc(b.tagline)}"></div>
       <div class="field"><label>Color principal</label><input name="primary_color" type="color" value="${esc(b.primary_color)}"></div>
@@ -365,13 +365,14 @@
 
   async function applyBranding(){
     try {
-      const b = await fetch('/api/branding').then(r => r.json());
+      const t = window.CaneIT?.state.token;  // signed in: this company's brand; before that, the platform's
+      const b = await fetch('/api/branding', t ? {headers: {Authorization: `Bearer ${t}`}} : {}).then(r => r.json());
       if (b.primary_color) { document.documentElement.style.setProperty('--accent', b.primary_color); }
       const name = b.company_name || 'CANE-IT';
       document.querySelectorAll('[data-brand-name]').forEach(el => el.textContent = name);
       document.querySelectorAll('[data-brand-tagline]').forEach(el => el.textContent = b.tagline || '');
       document.querySelectorAll('.brand-mark').forEach(el => {
-        if (b.has_logo) { el.innerHTML = `<img src="/branding/logo?${Date.now()}" alt="">`; el.classList.add('has-logo'); }
+        if (b.has_logo) { el.innerHTML = `<img src="${b.logo_url}${b.logo_url.includes('?') ? '&' : '?'}v=${Date.now()}" alt="">`; el.classList.add('has-logo'); }
         else { el.textContent = (name.match(/\b\w/g)||['C','I']).slice(0,2).join('').toUpperCase(); el.classList.remove('has-logo'); }
       });
       if (b.company_name) document.title = `${b.company_name} | Attendance Hub`;

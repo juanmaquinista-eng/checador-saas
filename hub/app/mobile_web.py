@@ -40,7 +40,7 @@ def download_links(db: Session = Depends(get_db)):
     from app.setup_wizard import branding
     brand = branding(db)
     return {
-        "company": _company(db), "has_logo": bool(brand.get("has_logo")), "primary_color": brand.get("primary_color"),
+        "company": _company(db), "has_logo": bool(brand.get("has_logo")), "logo_url": brand["logo_url"], "primary_color": brand.get("primary_color"),
         "android": settings.mobile_android_url or ("/app/android" if android_apk() else None),
         "android_is_store": bool(settings.mobile_android_url),
         "ios": settings.mobile_ios_url or None,

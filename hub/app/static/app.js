@@ -93,7 +93,7 @@
     state.token=data.access_token; state.user=data.user; sessionStorage.setItem('attendance_token',state.token);
     if(data.session_scope && data.session_scope!=='full'){ window.CaneITAccess.restricted(data); return; }
     if(state.user.role!=='employee')await ensurePanelAccepted();
-    state.gisConfig=await api('/api/gis/config'); showApp(); await navigate((location.hash||'').slice(1)||firstView());
+    state.gisConfig=await api('/api/gis/config'); showApp(); window.CaneITControl?.applyBranding(); await navigate((location.hash||'').slice(1)||firstView());
     requireBackupPassword();
   }
   // 0.9.2: without the backup password there is no backup at all. Whoever can configure it is asked right away.
@@ -112,7 +112,7 @@
       catch(err){holder.querySelector('#bk-error').textContent=err.message;}});
   }
   function firstView(){ return ['dashboard','employees','punches','reports','anomalies','access','security','geofences','system'].find(canView)||'dashboard'; }
-  function logout(show=true){if(show&&state.token)fetch('/api/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${state.token}`}}).catch(()=>{});state.token=null;state.user=null;sessionStorage.removeItem('attendance_token');showLogin();if(show)toast('Sesión cerrada.');}
+  function logout(show=true){if(show&&state.token)fetch('/api/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${state.token}`}}).catch(()=>{});state.token=null;state.user=null;sessionStorage.removeItem('attendance_token');showLogin();window.CaneITControl?.applyBranding();if(show)toast('Sesión cerrada.');}
 
   $('login-form').addEventListener('submit', async e=>{
     e.preventDefault(); $('login-error').textContent='';
