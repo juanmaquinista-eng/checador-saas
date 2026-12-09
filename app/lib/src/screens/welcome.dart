@@ -87,7 +87,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           children: [
             const Align(alignment: Alignment.centerLeft, child: BrandMark()),
             const SizedBox(height: 28),
-            const Text('Te damos la bienvenida a CANE-IT Asistencia', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: ink, height: 1.2)),
+            Text('Te damos la bienvenida\na CANE-IT Asistencia', style: display.copyWith(fontSize: 26, height: 1.2)),
             const SizedBox(height: 12),
             const Text('Para empezar, escanea el código QR que tu empresa te envió por correo. No necesitas usuario ni contraseña.',
                 style: TextStyle(fontSize: 16, color: muted, height: 1.45)),

@@ -134,7 +134,7 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
                   const SizedBox(height: 10),
                   const Text('¿Eres tú?', style: TextStyle(fontSize: 15, color: muted)),
                   const SizedBox(height: 4),
-                  Text('${preview['full_name']}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink)),
+                  Text('${preview['full_name']}', style: display.copyWith(fontSize: 24)),
                   const SizedBox(height: 14),
                   Row(children: [
                     const Icon(Icons.dns_outlined, size: 18, color: muted),

@@ -50,7 +50,7 @@ class HistoryTabState extends State<HistoryTab> {
     return RefreshIndicator(
       onRefresh: reload,
       child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-        const Text('Tus registros', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink)),
+        Text('Tus registros', style: display.copyWith(fontSize: 24)),
         const SizedBox(height: 14),
         if (_error != null) ...[Notice(_error!, color: dangerRed), const SizedBox(height: 12)],
         if (items == null && _error == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
@@ -76,7 +76,7 @@ class _HistoryTile extends StatelessWidget {
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           leading: CircleAvatar(backgroundColor: brandBlue.withValues(alpha: .1), child: Icon(punchIcon(type), color: brandBlue)),
-          title: Text(punchLabel(type), style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
+          title: Text(punchLabel(type), style: const TextStyle(fontWeight: FontWeight.w600, color: ink)),
           subtitle: Text(
               '${at == null ? '' : friendlyDate(at)}\n${item['geofence_name'] ?? ''}'
               '${item['photo'] is Map && (item['photo'] as Map)['status'] == 'ok' ? ' · con foto' : ''}',

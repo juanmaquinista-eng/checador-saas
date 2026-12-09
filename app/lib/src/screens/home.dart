@@ -67,7 +67,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: Text(company == null || company.isEmpty ? 'CANE-IT Asistencia' : company,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19)),
+            style: display.copyWith(fontSize: 19)),
       ),
       body: IndexedStack(index: _tab, children: [
         CheckTab(onRefresh: _refresh, onPunched: () => _historyKey.currentState?.reload()),
@@ -223,7 +223,7 @@ class _CheckTabState extends State<CheckTab> {
     return RefreshIndicator(
       onRefresh: () => widget.onRefresh(),
       child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 28), children: [
-        Text('Hola, $name', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: ink)),
+        Text('Hola, $name', style: display.copyWith(fontSize: 26)),
         const SizedBox(height: 4),
         Text(longDay(DateTime.now()), style: const TextStyle(fontSize: 15, color: muted)),
         const SizedBox(height: 20),
@@ -238,7 +238,7 @@ class _CheckTabState extends State<CheckTab> {
               Container(
                 width: 48,
                 height: 48,
-                decoration: BoxDecoration(color: brandBlue.withValues(alpha: .1), borderRadius: BorderRadius.circular(14)),
+                decoration: BoxDecoration(color: brandBlue.withValues(alpha: .1), borderRadius: BorderRadius.circular(10)),
                 child: Icon(last == null ? Icons.schedule : punchIcon('${last['punch_type']}'), color: brandBlue),
               ),
               const SizedBox(width: 14),
@@ -247,7 +247,7 @@ class _CheckTabState extends State<CheckTab> {
                   const Text('Último registro', style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 3),
                   Text(last == null ? 'Sin registros todavía' : '${punchLabel('${last['punch_type']}')} ${lastAt == null ? '' : friendlyDate(lastAt)}',
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: ink)),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: ink)),
                   if (last?['geofence_name'] != null)
                     Text('${last!['geofence_name']}', style: const TextStyle(color: muted, fontSize: 13)),
                 ]),
@@ -284,7 +284,7 @@ class _CheckTabState extends State<CheckTab> {
           ],
         if (fences.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text('Lugares donde puedes checar', style: TextStyle(color: muted, fontWeight: FontWeight.w700, fontSize: 13)),
+          const Text('Lugares donde puedes checar', style: TextStyle(color: muted, fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 8),
           for (final f in fences)
             Padding(
@@ -400,7 +400,7 @@ class _PunchSheetState extends State<PunchSheet> {
           const SizedBox(width: 56, height: 56, child: CircularProgressIndicator(strokeWidth: 5)),
           const SizedBox(height: 22),
           Text('Registrando ${label.toLowerCase()}…',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+              style: display.copyWith(fontSize: 20)),
           const SizedBox(height: 8),
           Text(accuracy == null ? 'Buscando tu ubicación con el GPS…' : 'Precisión del GPS: ${accuracy!.round()} m',
               style: const TextStyle(color: muted, fontSize: 15)),
@@ -416,7 +416,7 @@ class _PunchSheetState extends State<PunchSheet> {
             child: const Icon(Icons.check_rounded, color: okGreen, size: 48),
           ),
           const SizedBox(height: 16),
-          Text(punchDoneLabel(widget.type), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
+          Text(punchDoneLabel(widget.type), style: display.copyWith(fontSize: 22)),
           const SizedBox(height: 6),
           Text('${timeOf(at)} · ${result?['geofence_name'] ?? ''}', style: const TextStyle(fontSize: 16, color: muted)),
           if (result?['photo'] is Map) ...[
@@ -443,7 +443,7 @@ class _PunchSheetState extends State<PunchSheet> {
           ),
           const SizedBox(height: 16),
           Text(networkError ? 'Sin conexión' : 'No se registró', textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
+              style: display.copyWith(fontSize: 22)),
           const SizedBox(height: 10),
           Text(error ?? '', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: ink, height: 1.4)),
           if (networkError) ...[
