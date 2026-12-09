@@ -55,8 +55,16 @@ class HistoryTabState extends State<HistoryTab> {
         if (_error != null) ...[Notice(_error!, color: dangerRed), const SizedBox(height: 12)],
         if (items == null && _error == null) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())),
         if (items != null && items.isEmpty) const Notice('Todavía no tienes registros desde la app.', color: brandBlue),
-        if (items != null)
-          for (final item in items) _HistoryTile(item: item),
+        if (items != null && items.isNotEmpty)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const Divider(height: 1, indent: 72),
+                _HistoryTile(item: items[i]),
+              ],
+            ]),
+          ),
       ]),
     );
   }
@@ -70,10 +78,7 @@ class _HistoryTile extends StatelessWidget {
     final at = parseServerTime(item['recorded_at']);
     final type = '${item['punch_type']}';
     final synced = item['sync_status'] == 'synced';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: ListTile(
+    return ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           leading: CircleAvatar(backgroundColor: brandBlue.withValues(alpha: .1), child: Icon(punchIcon(type), color: brandBlue)),
           title: Text(punchLabel(type), style: const TextStyle(fontWeight: FontWeight.w600, color: ink)),
@@ -84,10 +89,8 @@ class _HistoryTile extends StatelessWidget {
           isThreeLine: true,
           trailing: Tooltip(
             message: synced ? 'Registrada también en BioStar X' : 'Registrada; se enviará a BioStar X',
-            child: Icon(synced ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined, color: synced ? okGreen : muted),
+            child: Icon(synced ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined, color: synced ? muted : warnAmber),
           ),
-        ),
-      ),
-    );
+        );
   }
 }
