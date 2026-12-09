@@ -128,7 +128,7 @@ def test_a_client_company_sets_its_app_rules_but_not_the_platform_ones(client):
     tid, admin, _ = _other_company()
     h = _login(client, admin, PASSWORD)
     view = client.get("/api/admin/system/settings", headers=h).json()
-    assert set(view["mobile"]) == {"mobile_invite_hours", "mobile_password_login", "mobile_require_device_auth"}
+    assert set(view["mobile"]) == {"mobile_invite_hours", "mobile_require_device_auth"}
     assert "privacy_acceptance_required" not in view["privacy"]
     r = client.put("/api/admin/system/settings/mobile", headers=h, json={"mobile_invite_hours": 12})
     assert r.status_code == 200, r.text
