@@ -37,7 +37,7 @@ class AccountTab extends StatelessWidget {
     final server = session?.server;
     final serverLabel = server == null ? '' : (server.hasPort && server.port != 443 ? '${server.host}:${server.port}' : server.host);
     return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
-      const Text('Mi cuenta', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: ink)),
+      Text('Mi cuenta', style: display.copyWith(fontSize: 24)),
       const SizedBox(height: 14),
       Card(
         child: Column(children: [

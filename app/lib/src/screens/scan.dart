@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/activation_link.dart';
+import '../theme.dart';
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
@@ -74,7 +75,7 @@ class _ScanScreenState extends State<ScanScreen> {
             decoration: BoxDecoration(color: Colors.black.withValues(alpha: .7), borderRadius: BorderRadius.circular(14)),
             child: Text(_error ?? 'Apunta al código QR del correo de invitación. Se lee solo.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: _error == null ? Colors.white : const Color(0xFFFFB4B4), fontSize: 15, height: 1.35)),
+                style: TextStyle(color: _error == null ? Colors.white : onDarkError, fontSize: 15, height: 1.35)),
           ),
         ),
       ]),

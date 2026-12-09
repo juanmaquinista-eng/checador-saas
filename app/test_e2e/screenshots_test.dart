@@ -23,10 +23,10 @@ const _json = {'content-type': 'application/json; charset=utf-8'};
 const company = 'Grupo Industrial del Norte';
 final fontsDir = Platform.environment['FLUTTER_FONTS']!;
 
-Future<void> _font(String family, List<String> files) async {
+Future<void> _font(String family, List<String> files, {String? dir}) async {
   final loader = FontLoader(family);
   for (final f in files) {
-    loader.addFont(Future.value(ByteData.sublistView(File('$fontsDir/$f').readAsBytesSync())));
+    loader.addFont(Future.value(ByteData.sublistView(File('${dir ?? fontsDir}/$f').readAsBytesSync())));
   }
   await loader.load();
 }
@@ -119,6 +119,8 @@ void main() {
     await initializeDateFormatting('es_MX');
     await _font('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Black.ttf', 'Roboto-Light.ttf']);
     await _font('MaterialIcons', ['MaterialIcons-Regular.otf']);
+    await _font('IBM Plex Sans', ['IBMPlexSans-Regular.ttf', 'IBMPlexSans-SemiBold.ttf'], dir: 'assets/fonts');
+    await _font('Familjen Grotesk', ['FamiljenGrotesk-SemiBold.ttf'], dir: 'assets/fonts');
   });
 
   setUp(() {
@@ -182,7 +184,7 @@ void main() {
       ..['flags'] = <String>[]
       ..['distance_m'] = 14.0;
     await tester.pumpWidget(wrap(app!, Scaffold(
-      appBar: AppBar(title: const Text(company, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19))),
+      appBar: AppBar(title: Text(company, style: display.copyWith(fontSize: 19))),
       body: Builder(builder: (context) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           showModalBottomSheet<bool>(

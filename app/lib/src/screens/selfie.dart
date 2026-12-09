@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/evidence_photo.dart';
+import '../theme.dart';
 
 /// What the screen returns. `null` from the route means the employee cancelled the punch.
 class SelfieResult {
@@ -174,12 +175,12 @@ class _SelfieScreenState extends State<SelfieScreen> with WidgetsBindingObserver
                 const Padding(
                   padding: EdgeInsets.fromLTRB(28, 12, 28, 6),
                   child: Text('Mira a la cámara y toca el botón.',
-                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
                 ),
                 const Padding(
                   padding: EdgeInsets.fromLTRB(28, 0, 28, 14),
                   child: Text('La foto se guarda como evidencia de esta checada en el servidor de tu empresa. No se usa para reconocimiento facial.',
-                      textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB9C3D3), fontSize: 13, height: 1.4)),
+                      textAlign: TextAlign.center, style: TextStyle(color: onDarkMuted, fontSize: 13, height: 1.4)),
                 ),
                 Semantics(
                   button: true,
@@ -203,7 +204,7 @@ class _SelfieScreenState extends State<SelfieScreen> with WidgetsBindingObserver
                       ? null
                       : TextButton(
                           onPressed: _taking ? null : _skip,
-                          style: TextButton.styleFrom(foregroundColor: const Color(0xFFB9C3D3)),
+                          style: TextButton.styleFrom(foregroundColor: onDarkMuted),
                           child: const Text('Checar sin foto'),
                         ),
                 ),
@@ -223,9 +224,9 @@ class _SelfieScreenState extends State<SelfieScreen> with WidgetsBindingObserver
       child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Icon(Icons.no_photography_outlined, color: Colors.white, size: 56),
         const SizedBox(height: 18),
-        Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+        Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
-        Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD5DCE7), fontSize: 16, height: 1.4)),
+        Text(text, textAlign: TextAlign.center, style: const TextStyle(color: onDarkMuted, fontSize: 16, height: 1.4)),
         const SizedBox(height: 26),
         if (_problem == _Problem.denied)
           FilledButton(
@@ -240,14 +241,14 @@ class _SelfieScreenState extends State<SelfieScreen> with WidgetsBindingObserver
           const SizedBox(height: 10),
           OutlinedButton(
             onPressed: _skip,
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFF55627A))),
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: muted)),
             child: const Text('Checar sin foto'),
           ),
         ],
         const SizedBox(height: 10),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(foregroundColor: const Color(0xFFB9C3D3)),
+          style: TextButton.styleFrom(foregroundColor: onDarkMuted),
           child: const Text('Cancelar checada'),
         ),
       ]),

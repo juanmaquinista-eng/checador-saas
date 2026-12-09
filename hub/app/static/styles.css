@@ -10,7 +10,7 @@
   --line:oklch(91.5% .009 252);--line-2:oklch(86% .012 252);--edge:oklch(61% .02 256);
   --hint:oklch(50% .018 258);--muted:oklch(46% .02 258);--ink-2:oklch(36% .022 260);--ink:oklch(21% .028 262);--label:var(--ink-2);--card:var(--surface);
   --nav:oklch(20.5% .026 262);--nav-2:oklch(25.5% .03 262);--nav-3:oklch(31% .06 260);--nav-line:oklch(29% .025 262);--nav-ink:oklch(96% .008 250);--nav-muted:oklch(74% .022 256);
-  --accent:oklch(52% .19 258);--accent2:color-mix(in oklch,var(--accent) 78%,var(--ink));--accent-wash:color-mix(in oklch,var(--accent) 9%,var(--surface));
+  --accent:oklch(56.5% .19 262);--accent2:color-mix(in oklch,var(--accent) 78%,var(--ink));--accent-wash:color-mix(in oklch,var(--accent) 9%,var(--surface));
   --accent-soft:color-mix(in oklch,var(--accent) 45%,var(--surface));--accent-ink:oklch(99% .004 250);--focus:var(--accent);
   --green:oklch(48% .11 160);--green-wash:oklch(95.5% .03 160);--green-line:oklch(86% .06 160);
   --red:oklch(50% .16 22);--red-wash:oklch(96% .022 18);--red-line:oklch(87% .05 18);
