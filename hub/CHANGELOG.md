@@ -1,5 +1,15 @@
 # Cambios
 
+## 1.0.0 (en curso) — 2026-12-09 · Términos, avisos y constancia de aceptación
+
+- **Textos legales en borrador** (`app/data/legal/`, para revisión de un abogado): términos y condiciones con contrato de encargo de datos (Anexo A), aviso de privacidad de la plataforma, política de cookies y política de reembolso. Páginas públicas en `/legal/terminos`, `/legal/privacidad`, `/legal/cookies` y `/legal/reembolso`; enlaces en el inicio de sesión y en /activar.
+- **Datos legales del proveedor** (*Servicios y configuración → Empresa y reglas*, solo plataforma) y **de cada empresa** (razón social, domicilio y contacto ARCO, en *Privacidad y retención*). Nadie puede aceptar un texto con datos pendientes ni publicar un aviso propio con «[...]» sin llenar. Una empresa nunca hereda los datos legales de la plataforma.
+- **Dos casillas separadas, cada una con su enlace:** los usuarios del panel de cada empresa aceptan términos y aviso de la plataforma antes de usar el panel (el servidor lo exige); los empleados aceptan términos y el aviso de su empresa antes de su primera checada (web y app 1.3.0).
+- **Constancia trazable:** cada aceptación guarda persona (nombre y correo de ese momento), fecha, IP, navegador, canal, versión y SHA-256 del texto exacto; el texto se guarda sin cambios en `legal_texts` (migración 0012). «Descargar constancias de aceptación» (CSV) en *Salud y respaldos*; la plataforma ve todas las empresas.
+- **Aviso de empleados nuevo:** incluye todos los elementos del art. 15 de la LFPDPPP (2025) y dice quién guarda los datos: el servidor de la empresa, o la plataforma como encargada (y su hospedaje) en el servicio en la nube. Cada cambio del texto es una versión nueva que se vuelve a aceptar.
+- **Menos datos:** el directorio ya no pide ni copia de BioStar X el teléfono del empleado (no se usaba).
+- **App 1.3.0:** casillas separadas, lectura de términos y aviso dentro de la app y «Licencias de terceros» con la licencia OFL de las letras incluidas.
+
 ## 0.9.3 — 2026-11-30 · Foto de evidencia (selfie) en las checadas de la app
 
 - **Nueva regla «Foto de evidencia (selfie) al checar»** en *Reglas de checada*: Desactivada (de fábrica), Opcional u Obligatoria, y **«Días que se guardan las fotos de evidencia»** (90 de fábrica, 0 = no se borran).

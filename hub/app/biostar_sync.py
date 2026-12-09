@@ -135,7 +135,7 @@ def normalize_biostar_employee(row: dict[str, Any]) -> dict[str, Any] | None:
         "biostar_user_id": user_id,
         "name": _text(nested.get("name") or nested.get("user_name") or user_id, 160) or user_id,
         "email": _text(nested.get("email"), 180),
-        "phone": _text(nested.get("phone"), 60),
+        "phone": None,  # 1.0.0: not copied from BioStar X; nothing here uses it (data minimization)
         "department": _text(nested.get("department"), 120),
         "title": _text(nested.get("user_title") or nested.get("title"), 120),
         "user_group_id": _text(group.get("id"), 80),

@@ -23,16 +23,16 @@ from app.services import audit
 router = APIRouter(prefix="/api/admin/directory")
 MAX_IMPORT_ROWS = 2000
 # CSV headers in Spanish, as people write them in Excel; the first column set is the canonical one.
-COLUMNS = {"nombre": "name", "correo": "email", "telefono": "phone", "teléfono": "phone",
+# 1.0.0: no phone number: nothing in the service uses it (data minimization). A «telefono» column is ignored.
+COLUMNS = {"nombre": "name", "correo": "email",
            "departamento": "department", "puesto": "title"}
-LABELS = {"name": "el nombre (mínimo 2 letras)", "email": "el correo", "phone": "el teléfono", "department": "el departamento",
+LABELS = {"name": "el nombre (mínimo 2 letras)", "email": "el correo", "department": "el departamento",
           "title": "el puesto"}
 
 
 class EmployeeIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     email: str | None = Field(default=None, max_length=180, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    phone: str | None = Field(default=None, max_length=60)
     department: str | None = Field(default=None, max_length=120)
     title: str | None = Field(default=None, max_length=120)
     disabled: bool = False
@@ -44,7 +44,7 @@ class ImportIn(BaseModel):
 
 def _clean(payload: EmployeeIn) -> dict:
     values = payload.model_dump()
-    for key in ("name", "email", "phone", "department", "title"):
+    for key in ("name", "email", "department", "title"):
         values[key] = (values[key] or "").strip() or None
     if values["email"]:
         values["email"] = values["email"].lower()
@@ -65,7 +65,7 @@ def _new_id() -> str:
 
 
 def _view(row: BioStarEmployee) -> dict:
-    return {"id": row.biostar_user_id, "source": row.source, "name": row.name, "email": row.email, "phone": row.phone,
+    return {"id": row.biostar_user_id, "source": row.source, "name": row.name, "email": row.email,
             "department": row.department, "title": row.title, "disabled": row.disabled}
 
 
@@ -104,7 +104,7 @@ def update_employee(employee_id: str, payload: EmployeeIn, staff: AppUser = Depe
 
 @router.post("/import")
 def import_employees(payload: ImportIn, staff: AppUser = Depends(require_perm("employees.create")), db: Session = Depends(get_db)):
-    """CSV with a header row: nombre (required), correo, telefono, departamento, puesto. Comma or semicolon."""
+    """CSV with a header row: nombre (required), correo, departamento, puesto. Comma or semicolon."""
     text = payload.csv.lstrip("﻿")
     first = text.split("\n", 1)[0]
     reader = csv.DictReader(io.StringIO(text), delimiter=";" if first.count(";") > first.count(",") else ",")

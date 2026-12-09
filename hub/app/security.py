@@ -147,6 +147,9 @@ def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials
         detail = ("Primero configura la verificación en dos pasos." if scope == ENROLL
                   else "Primero cambia tu contraseña temporal.")
         raise HTTPException(status_code=403, detail=detail)
+    if user.role != Role.EMPLOYEE and not request.url.path.startswith(RESTRICTED_PATHS + ("/api/auth/legal",)):
+        from app.legal import require_panel_acceptance
+        require_panel_acceptance(db, user)  # 1.0.0: a client's panel user first accepts the terms and the privacy notice
     request.state.token_scope = scope
     request.state.token_payload = payload
     return user

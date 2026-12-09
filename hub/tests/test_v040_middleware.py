@@ -192,7 +192,7 @@ def test_report_merges_readers_and_mobile_without_double_counting(monkeypatch):
 
 
 # ------------------------------------------------------------- API móvil v1
-def test_mobile_v1_login_single_device_refresh_and_punch(monkeypatch):
+def test_mobile_v1_login_single_device_refresh_and_punch(monkeypatch, legal_ready):
     monkeypatch.setattr(licensing, "DEMO_SEATS", 10_000)
     monkeypatch.setattr(settings, "mobile_password_login", True)  # 0.9.1: off by default
     from app.main import app
@@ -217,7 +217,7 @@ def test_mobile_v1_login_single_device_refresh_and_punch(monkeypatch):
 
         auth = {"Authorization": f"Bearer {tokens['access_token']}"}
         assert tokens["profile"]["privacy"]["accepted"] is False
-        assert client.post("/api/mobile/v1/privacy/accept", headers=auth).status_code == 200
+        assert client.post("/api/mobile/v1/privacy/accept", headers=auth, json={"terms": True, "privacy": True}).status_code == 200
         punch = client.post("/api/mobile/v1/punches", headers=auth, json={"punch_type": "entry", "latitude": 28.70, "longitude": -106.10,
                                                                           "accuracy_m": 5, "idempotency_key": f"v1-{uuid4().hex}"})
         assert punch.status_code == 200, punch.text

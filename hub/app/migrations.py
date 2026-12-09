@@ -237,6 +237,13 @@ def _m0011_schedules(conn: Connection) -> None:
     _add_columns(conn, {"biostar_employees": [("group_id", "INTEGER"), ("schedule", "JSON"), ("schedule_since", "DATE")]})
 
 
+def _m0012_legal_evidence(conn: Connection) -> None:
+    """legal_texts is a new table (create_all); each acceptance gets its document, text hash, IP and browser."""
+    _add_columns(conn, {"privacy_acceptances": [
+        ("document", "VARCHAR(20) NOT NULL DEFAULT 'aviso'"), ("text_sha256", "VARCHAR(64)"), ("ip", "VARCHAR(64)"),
+        ("user_agent", "VARCHAR(300)"), ("who", "VARCHAR(400)")]})
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -249,6 +256,7 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0009", "Directorio de empleados propio; BioStar X opcional por empresa", _m0009_own_directory),
     ("0010", "Cada empresa con su propio BioStar X", _m0010_biostar_per_company),
     ("0011", "Grupos de personal y horarios", _m0011_schedules),
+    ("0012", "Constancia de aceptación de términos y avisos, con el texto exacto aceptado", _m0012_legal_evidence),
 ]
 
 

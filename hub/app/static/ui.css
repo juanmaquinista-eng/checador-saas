@@ -399,3 +399,7 @@ input,select,textarea{font-weight:400}
 .check-line,.field>label.check-line,.form-stack>label.check-line{font-weight:400}
 .rules-grid{gap:24px 32px}
 .rule{border-top:0;padding-top:0}
+
+/* 1.0.0 · legal links (login foot and the acceptance boxes) */
+.legal-boxes a,.login-foot a{color:var(--accent)}
+.legal-boxes .check-line{align-items:flex-start}

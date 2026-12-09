@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import evidence, licensing, privacy
+from app import evidence, legal, licensing, privacy
 from app.config import settings
 from app.db import get_db
 from app.tenancy import DEFAULT_TENANT_ID, ensure_company_active, set_tenant
@@ -319,6 +319,7 @@ def _profile(db: Session, user: AppUser, session: MobileSession | None = None) -
         "punching_allowed_by_license": lic.punching_allowed,
         "privacy": {**{k: v for k, v in privacy.current_notice(db).items() if k != "photo_warning"}, "accepted": privacy.has_accepted(db, user),
                     "required": settings.privacy_acceptance_required},
+        "terms": {k: v for k, v in legal.document("terminos").items() if k in ("title", "text", "version")},
     }
 
 
@@ -348,9 +349,16 @@ def mobile_device_key(payload: DeviceKeyIn, auth: tuple[AppUser, MobileSession] 
     return {"ok": True, "device_key_registered": True}
 
 
+class PrivacyAcceptIn(BaseModel):
+    terms: bool = False
+    privacy: bool = False
+
+
 @router.post("/api/mobile/v1/privacy/accept", dependencies=[Depends(rate_limit)])
-def mobile_privacy_accept(auth: tuple[AppUser, MobileSession] = Depends(get_mobile_session), db: Session = Depends(get_db)):
-    return privacy.accept(db, auth[0], "app")
+def mobile_privacy_accept(payload: PrivacyAcceptIn, request: Request, auth: tuple[AppUser, MobileSession] = Depends(get_mobile_session),
+                          db: Session = Depends(get_db)):
+    """1.0.0: two separate boxes (terms of use and the company's privacy notice), as the app 1.3.0 shows them."""
+    return privacy.accept(db, auth[0], "app", terms=payload.terms, notice_ok=payload.privacy, request=request)
 
 
 # A plain «def»: FastAPI runs it in a worker thread, so a slow database never stalls every other phone.

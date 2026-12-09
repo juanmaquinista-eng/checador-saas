@@ -92,6 +92,7 @@
   async function afterLogin(data){
     state.token=data.access_token; state.user=data.user; sessionStorage.setItem('attendance_token',state.token);
     if(data.session_scope && data.session_scope!=='full'){ window.CaneITAccess.restricted(data); return; }
+    if(state.user.role!=='employee')await ensurePanelAccepted();
     state.gisConfig=await api('/api/gis/config'); showApp(); await navigate((location.hash||'').slice(1)||firstView());
     requireBackupPassword();
   }
@@ -181,16 +182,38 @@
     if(employee){const tick=()=>{const el=$('live-clock');if(el)el.textContent=new Date().toLocaleTimeString('es-MX');};tick();setInterval(tick,1000);}
   }
 
+  // 1.0.0: two separate boxes, each with its document: the terms (public page) and the company's notice (shown here).
+  function legalModal({title,intro,boxes,body='',onAccept}){
+    return new Promise(resolve=>{
+      const holder=document.createElement('div');
+      holder.innerHTML=`<div class="modal-backdrop"><section class="access-modal" role="dialog" aria-modal="true" aria-labelledby="legal-title"><div class="modal-header"><div><h3 id="legal-title">${title}</h3><p class="muted">${intro}</p></div></div>${body}<form class="form-stack legal-boxes">${boxes.map(b=>`<label class="check-line"><input type="checkbox" name="${b.name}" required> <span>${b.label}</span></label>`).join('')}<p class="form-error" role="alert"></p><div class="form-actions">${onAccept.optional?'<button class="btn btn-secondary" type="button" data-act="no">Ahora no</button>':''}<button class="btn btn-primary" type="submit">Aceptar y continuar</button></div></form></section></div>`;
+      document.body.appendChild(holder);
+      holder.querySelector('[data-act=no]')?.addEventListener('click',()=>{holder.remove();resolve(false);});
+      holder.querySelectorAll('[data-scroll]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();const t=holder.querySelector(b.dataset.scroll);t.scrollIntoView({block:'nearest'});t.focus();}));
+      holder.querySelector('form').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+        try{await onAccept(Object.fromEntries(boxes.map(b=>[b.name,f.elements[b.name].checked])));holder.remove();resolve(true);}
+        catch(err){f.querySelector('.form-error').textContent=err.message;}});
+    });
+  }
+  const docLink=(href,text)=>href[0]==='#'?`<button type="button" class="link-button" data-scroll="${href}">${text}</button>`:`<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+
   async function ensurePrivacyAccepted(){
     const notice=await api('/api/privacy/notice');
     if(!notice.required||notice.accepted)return true;
-    return await new Promise(resolve=>{
-      const holder=document.createElement('div');
-      holder.innerHTML=`<div class="modal-backdrop"><section class="access-modal" role="dialog" aria-modal="true"><div class="modal-header"><div><h3>Aviso de privacidad</h3><p class="muted">Léelo antes de registrar tu primera checada.</p></div></div><div class="helper" style="white-space:pre-wrap;max-height:50vh;overflow:auto;font-size:12px">${esc(notice.text)}</div><div class="form-actions"><button class="btn btn-secondary" data-act="no">Ahora no</button><button class="btn btn-primary" data-act="yes">Acepto</button></div></section></div>`;
-      document.body.appendChild(holder);
-      holder.querySelector('[data-act=no]').addEventListener('click',()=>{holder.remove();resolve(false);});
-      holder.querySelector('[data-act=yes]').addEventListener('click',async()=>{try{await api('/api/privacy/accept',{method:'POST'});holder.remove();resolve(true);}catch(err){toast(err.message,true);}});
-    });
+    const accept=async v=>api('/api/privacy/accept',{method:'POST',body:JSON.stringify(v)});accept.optional=true;
+    return legalModal({title:'Antes de tu primera checada',intro:'Lee el aviso de privacidad de tu empresa y los términos de uso.',
+      body:`<div id="notice-text" class="helper" tabindex="0" style="white-space:pre-wrap;max-height:40vh;overflow:auto;font-size:13px">${esc(notice.text)}</div>`,
+      boxes:[{name:'terms',label:`Acepto los ${docLink('/legal/terminos','Términos y condiciones')}`},
+             {name:'privacy',label:`Leí y acepto el ${docLink('#notice-text','Aviso de privacidad')} de mi empresa`}],onAccept:accept});
+  }
+
+  async function ensurePanelAccepted(){
+    const status=await api('/api/auth/legal');
+    if(!status.pending.length)return;
+    await legalModal({title:'Términos y aviso de privacidad',intro:status.ready?'Para usar el panel acepta los dos documentos. Cada aceptación queda registrada con fecha, hora y versión.':'El proveedor todavía no completa sus datos legales; podrás aceptar cuando lo haga.',
+      boxes:[{name:'terminos',label:`Acepto los ${docLink('/legal/terminos','Términos y condiciones')}, incluido el contrato de encargo de datos, en nombre de mi empresa`},
+             {name:'privacidad',label:`Leí y acepto el ${docLink('/legal/privacidad','Aviso de privacidad')}`}],
+      onAccept:v=>api('/api/auth/legal/accept',{method:'POST',body:JSON.stringify(v)})});
   }
 
   async function submitPunch(type,button){
@@ -271,7 +294,7 @@
     modal.innerHTML=`<div class="modal-backdrop" role="presentation"><section class="access-modal" role="dialog" aria-modal="true" aria-labelledby="emp-title"><div class="modal-header"><div><h3 id="emp-title">${employee?'Editar empleado':'Agregar empleado'}</h3><p>Solo el nombre es obligatorio. El correo sirve para enviarle su código QR.</p></div><button type="button" class="modal-close" data-close aria-label="Cerrar">×</button></div>
       <form id="emp-form" class="form-grid"><div class="field full"><label for="emp-name">Nombre completo</label><input id="emp-name" name="name" required minlength="2" maxlength="160" value="${v('name')}"></div>
       <div class="field"><label for="emp-email">Correo</label><input id="emp-email" name="email" type="email" maxlength="180" value="${v('email')}" placeholder="persona@empresa.com"></div>
-      <div class="field"><label for="emp-phone">Teléfono</label><input id="emp-phone" name="phone" type="tel" maxlength="60" value="${v('phone')}"></div>
+      
       <div class="field"><label for="emp-dept">Departamento</label><input id="emp-dept" name="department" maxlength="120" value="${v('department')}"></div>
       <div class="field"><label for="emp-title-in">Puesto</label><input id="emp-title-in" name="title" maxlength="120" value="${v('title')}"></div>
       ${employee?`<div class="field full"><label class="check-line"><input type="checkbox" name="disabled" ${employee.biostar_disabled?'checked':''}> Dado de baja (su teléfono deja de poder checar)</label></div>`:''}
@@ -279,13 +302,13 @@
     modal.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>{modal.innerHTML='';}));
     $('emp-name').focus();
     $('emp-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const btn=f.querySelector('[type=submit]');btn.disabled=true;
-      const body={name:f.name.value,email:f.email.value.trim()||null,phone:f.phone.value,department:f.department.value,title:f.title.value,disabled:!!f.disabled?.checked};
+      const body={name:f.name.value,email:f.email.value.trim()||null,department:f.department.value,title:f.title.value,disabled:!!f.disabled?.checked};
       try{await api(employee?`/api/admin/directory/employees/${encodeURIComponent(employee.biostar_user_id)}`:'/api/admin/directory/employees',{method:employee?'PUT':'POST',body:JSON.stringify(body)});toast(employee?'Datos guardados.':'Empleado agregado. Ahora puedes crear su cuenta móvil.');await renderEmployees();}
       catch(err){toast(err.message,true);btn.disabled=false;}});
   }
   function openImport(){
     const modal=$('mobile-access-modal');
-    modal.innerHTML=`<div class="modal-backdrop" role="presentation"><section class="access-modal" role="dialog" aria-modal="true" aria-labelledby="imp-title"><div class="modal-header"><div><h3 id="imp-title">Importar empleados</h3><p>Un archivo CSV con encabezados: <code>nombre</code> (obligatorio), <code>correo</code>, <code>telefono</code>, <code>departamento</code>, <code>puesto</code>. Sirve el que exporta Excel.</p></div><button type="button" class="modal-close" data-close aria-label="Cerrar">×</button></div>
+    modal.innerHTML=`<div class="modal-backdrop" role="presentation"><section class="access-modal" role="dialog" aria-modal="true" aria-labelledby="imp-title"><div class="modal-header"><div><h3 id="imp-title">Importar empleados</h3><p>Un archivo CSV con encabezados: <code>nombre</code> (obligatorio), <code>correo</code>, <code>departamento</code>, <code>puesto</code>. Sirve el que exporta Excel.</p></div><button type="button" class="modal-close" data-close aria-label="Cerrar">×</button></div>
       <form id="imp-form" class="form-grid"><div class="field full"><label for="imp-file">Archivo</label><input id="imp-file" type="file" accept=".csv,text/csv" required></div>
       <p class="helper full">Si una fila tiene un error no se importa nada: corrige el archivo y vuelve a subirlo.</p><div id="imp-errors" class="full" role="alert"></div>
       <div class="form-actions full"><button type="button" class="btn btn-secondary" data-close>Cancelar</button><button class="btn btn-primary" type="submit">Importar</button></div></form></section></div>`;
@@ -844,7 +867,7 @@
         ${bk.full_backup_password?`<p class="helper" style="margin:0 18px 12px"><span class="badge green">Respaldo completo diario activo</span>${bk.copy_dir?` · copia en <code>${esc(bk.copy_dir)}</code>`:' · <span class="badge amber">Sin copia fuera del servidor</span>'}${bk.full_status&&bk.full_status.last_error?` · <span class="badge red">Último falló: ${esc(bk.full_status.last_error)}</span>`:''}${bk.full_status&&bk.full_status.copy_error?` · <span class="badge red">Copia externa falló: ${esc(bk.full_status.copy_error)}</span>`:''}</p>`:'<div class="notice amber" style="margin:0 18px 12px">Solo se respalda la base de datos. Para poder restaurar en otro servidor configura la contraseña de respaldos completos en Servicios y configuración → Respaldos y alertas.</div>'}
         <div class="table-scroll"><table><thead><tr><th>Archivo</th><th>Tipo</th><th>Fecha</th><th>Tamaño</th><th></th></tr></thead><tbody>${bk.backups.slice(0,15).map(b=>`<tr><td>${esc(b.file)}</td><td>${b.kind==='full'?'<span class="badge green">Completo · cifrado</span>':'<span class="badge gray">Base de datos</span>'}</td><td>${dateFmt(b.created_at)}</td><td>${size(b.size_bytes)}</td><td>${b.kind==='full'&&can('system.edit')?`<button class="btn btn-secondary btn-small" data-download="${esc(b.file)}">Descargar</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Sin respaldos todavía.</td></tr>'}</tbody></table></div></div>
       <div class="table-card"><div class="table-toolbar"><h4>Versiones de la base de datos</h4></div><div class="table-scroll"><table><thead><tr><th>Versión</th><th>Cambio</th><th>Estado</th></tr></thead><tbody>${migrations.map(m=>`<tr><td>${esc(m.version)}</td><td>${esc(m.description)}</td><td>${m.applied?'<span class="badge green">Aplicada</span>':'<span class="badge amber">Pendiente</span>'}</td></tr>`).join('')}</tbody></table></div></div></div>
-      <form id="privacy-form" class="form-card"><h4>Aviso de privacidad ${priv.is_template?'<span class="badge amber">Plantilla: revísala con tu área legal</span>':'<span class="badge green">Versión '+esc(priv.version)+'</span>'}</h4><p class="helper">Aceptado por ${priv.accepted_count} empleado(s) en esta versión. La ubicación exacta se borra a los ${priv.location_retention_days} días y los intentos rechazados a los ${priv.rejected_attempt_retention_days} días. Al guardar cambios, todos deben aceptarlo de nuevo.</p>${priv.photo_warning?`<p class="notice amber">${esc(priv.photo_warning)}</p>`:''}<div class="field full"><textarea name="text" rows="12">${esc(priv.text)}</textarea></div><div class="form-actions"><button class="btn btn-primary" type="submit">Guardar nueva versión</button></div></form>`;
+      <form id="privacy-form" class="form-card"><h4>Aviso de privacidad ${priv.is_template?'<span class="badge amber">Plantilla: revísala con tu área legal</span>':'<span class="badge green">Versión '+esc(priv.version)+'</span>'}</h4><p class="helper">Aceptado por ${priv.accepted_count} empleado(s) en esta versión. La ubicación exacta se borra a los ${priv.location_retention_days} días y los intentos rechazados a los ${priv.rejected_attempt_retention_days} días. Al guardar cambios, todos deben aceptarlo de nuevo.</p>${priv.photo_warning?`<p class="notice amber">${esc(priv.photo_warning)}</p>`:''}${priv.missing&&priv.missing.length?`<p class="notice amber">Falta ${esc(priv.missing.join(', '))}. Complétalo en Configuración → Privacidad y retención; mientras falte, nadie puede aceptar el aviso ni checar.</p>`:''}<div class="field full"><textarea name="text" rows="12">${esc(priv.text)}</textarea></div><div class="form-actions">${can('audit.view')?'<button class="btn btn-secondary" type="button" id="legal-csv">Descargar constancias de aceptación</button>':''}<button class="btn btn-primary" type="submit">Guardar nueva versión</button></div></form>`;
     $('health-refresh').addEventListener('click',renderSystem);
     $('backup-now').addEventListener('click',async()=>{const b=$('backup-now');b.disabled=true;b.textContent='Respaldando…';try{const r=await api('/api/admin/system/backups',{method:'POST'});toast('Respaldo creado: '+r.file);await renderSystem();}catch(err){toast(err.message,true);b.disabled=false;b.textContent='Copia de la base';}});
     $('backup-full')?.addEventListener('click',()=>{
@@ -864,6 +887,7 @@
         catch(err){toast(err.message,true);b.disabled=false;b.textContent='Crear respaldo';}});
     });
     $('view-system').querySelectorAll('[data-download]').forEach(b=>b.addEventListener('click',async()=>{try{const response=await api(`/api/admin/system/backups/${encodeURIComponent(b.dataset.download)}/download`,{raw:true});const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=b.dataset.download;a.click();URL.revokeObjectURL(url);}catch(err){toast(err.message,true);}}));
+    $('legal-csv')?.addEventListener('click',async()=>{try{const r=await api('/api/admin/legal/acceptances.csv',{raw:true});const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='constancias-de-aceptacion.csv';a.click();URL.revokeObjectURL(url);}catch(err){toast(err.message,true);}});
     $('privacy-form').addEventListener('submit',async e=>{e.preventDefault();if(!confirm('Se publicará una nueva versión y todos los empleados deberán aceptarla. ¿Continuar?'))return;try{await api('/api/admin/privacy/notice',{method:'PUT',body:JSON.stringify({text:new FormData(e.target).get('text')})});toast('Aviso actualizado.');await renderSystem();}catch(err){toast(err.message,true);}});
   }
 

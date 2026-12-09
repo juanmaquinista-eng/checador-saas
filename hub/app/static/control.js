@@ -41,6 +41,16 @@
       {name:'rejected_attempt_retention_days', label:'Días que se guardan los intentos rechazados', type:'number'},
       {name:'gis_online_maps', label:'Mapas en línea (imágenes de OpenStreetMap)', type:'bool', help:'Desactivado, los mapas del panel se ven sin fondo y no se descarga nada de internet.'},
       {name:'gis_geocoding_enabled', label:'Búsqueda de direcciones (OpenStreetMap)', type:'bool', help:'Desactivada, las geocercas se ubican con «Usar mi ubicación», clic en el mapa o coordenadas.'},
+      {name:'company_legal_name', label:'Razón social (responsable de los datos)', type:'text', full:true, help:'Aparece en el aviso de privacidad de tus empleados. Sin estos tres datos nadie puede aceptarlo ni checar.'},
+      {name:'company_address', label:'Domicilio', type:'text', full:true},
+      {name:'company_privacy_contact', label:'Correo o área para derechos ARCO', type:'text', full:true, placeholder:'privacidad@tuempresa.com'},
+    ],
+    legal: [
+      {name:'platform_legal_name', label:'Razón social del proveedor', type:'text', full:true},
+      {name:'platform_address', label:'Domicilio', type:'text', full:true},
+      {name:'platform_contact_email', label:'Correo de contacto y privacidad', type:'text'},
+      {name:'platform_hosting', label:'Proveedor de hospedaje', type:'text', placeholder:'Amazon Web Services, Inc.'},
+      {name:'legal_acceptance_required', label:'Pedir a los usuarios del panel de cada empresa que acepten términos y aviso', type:'bool', full:true},
     ],
     backups: [
       {name:'backup_enabled', label:'Respaldo automático diario', type:'bool'},
@@ -229,7 +239,8 @@
       <div class="form-actions">${b.has_logo?'<button type="button" class="btn btn-secondary" id="logo-remove">Quitar logotipo</button>':''}<button class="btn btn-primary" type="submit">Guardar</button></div></form>
       ${formHtml('general','Región','', s.general)}
       ${formHtml('rules','Reglas de checada','Se aplican de inmediato a la app y al portal.', s.rules)}
-      ${formHtml('privacy','Privacidad y retención','El texto del aviso se edita en «Salud y respaldos».', s.privacy)}`;
+      ${formHtml('privacy','Privacidad y retención','El texto del aviso se edita en «Salud y respaldos».', s.privacy)}
+      ${Object.keys(s.legal||{}).length ? formHtml('legal','Datos legales del proveedor','Llenan los <a href="/legal/terminos" target="_blank" rel="noopener">términos</a>, el <a href="/legal/privacidad" target="_blank" rel="noopener">aviso de privacidad</a>, la <a href="/legal/cookies" target="_blank" rel="noopener">política de cookies</a> y la <a href="/legal/reembolso" target="_blank" rel="noopener">de reembolso</a>. Los textos son borradores: revísalos con un abogado.', s.legal) : ''}`;
     bindForms(body);
     showEvidenceSummary(body).catch(()=>{});
     $('brand-form').addEventListener('submit', async e => {
