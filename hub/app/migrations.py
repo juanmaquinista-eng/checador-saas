@@ -244,6 +244,25 @@ def _m0012_legal_evidence(conn: Connection) -> None:
         ("user_agent", "VARCHAR(300)"), ("who", "VARCHAR(400)")]})
 
 
+PANEL_EMAIL_INDEX = "uq_app_users_panel_email"
+
+
+def _m0013_unique_panel_email(conn: Connection) -> None:
+    """Panel users sign in with their e-mail: the database itself keeps it unique, so two sign-ups at the same instant
+    can't both pass the check in the code (and then lock each other out)."""
+    columns = {c["name"] for c in inspect(conn).get_columns("app_users")} if inspect(conn).has_table("app_users") else set()
+    if not {"email", "role"} <= columns:
+        return  # a very old or partial table: create_all and the earlier migrations bring these columns first
+    panel = "role IN ('ADMIN', 'SUPERVISOR')"  # Enum(Role) stores the member names
+    repeated = conn.execute(text(f"SELECT lower(email) FROM app_users WHERE email IS NOT NULL AND {panel} "
+                                 "GROUP BY lower(email) HAVING COUNT(*) > 1")).scalars().all()
+    if repeated:
+        raise MigrationDeferred("Estas cuentas del panel comparten correo y ninguna puede entrar con él: "
+                                f"{', '.join(repeated[:10])}. Cambia el correo de una de ellas y reinicia el servicio.")
+    conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS {PANEL_EMAIL_INDEX} ON app_users (lower(email)) "
+                      f"WHERE email IS NOT NULL AND {panel}"))
+
+
 MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0001", "Un empleado de BioStar X solo puede vincularse a una cuenta", _m0001_unique_biostar_link),
     ("0002", "Índice de checadas por empleado y fecha", _m0002_punch_lookup_index),
@@ -257,6 +276,7 @@ MIGRATIONS: list[tuple[str, str, Callable[[Connection], None]]] = [
     ("0010", "Cada empresa con su propio BioStar X", _m0010_biostar_per_company),
     ("0011", "Grupos de personal y horarios", _m0011_schedules),
     ("0012", "Constancia de aceptación de términos y avisos, con el texto exacto aceptado", _m0012_legal_evidence),
+    ("0013", "Correo único para las cuentas del panel, garantizado por la base de datos", _m0013_unique_panel_email),
 ]
 
 

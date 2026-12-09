@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import uuid
 from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -84,6 +85,9 @@ class SettingsError(ValueError):
 
 # ------------------------------------------------------------------ encryption
 def _fernet() -> Fernet:
+    # Several servers must decrypt the same values: in the cloud the key comes from the secrets store, not a local file.
+    if os.environ.get("CANEIT_SETTINGS_KEY"):
+        return Fernet(os.environ["CANEIT_SETTINGS_KEY"].encode("ascii"))
     path = data_path("security/settings.key")
     try:
         key = path.read_bytes().strip()
@@ -153,8 +157,28 @@ def _load_company_values(db: Session) -> None:
             LOGGER.error("Valor de configuración de la empresa %s ignorado (%s): %s", company, name, exc)
 
 
+# Every save stamps a new version; the other servers see it change and reload (main.periodic_settings_refresh).
+VERSION_KEY = "cfg-version"
+_loaded = {"version": None}
+
+
+def _stored_version(db: Session) -> str | None:
+    row = db.get(AppSetting, VERSION_KEY)
+    return row.value if row else None
+
+
+def refresh_if_changed() -> bool:
+    from app.db import SessionLocal
+    with SessionLocal() as db:
+        if _stored_version(db) == _loaded["version"]:
+            return False
+        load_overrides(db)
+        return True
+
+
 def load_overrides(db: Session) -> int:
     """Apply stored values to the running settings. Invalid values are skipped one by one."""
+    _loaded["version"] = _stored_version(db)
     _load_company_values(db)
     values = stored_values(db)
     try:
@@ -201,7 +225,15 @@ def save(db: Session, values: dict[str, Any], *, actor_id: int | None, action: s
     if changed:
         db.add(AuditLog(actor_id=actor_id, action=action, entity="settings", entity_id=",".join(changed)[:80],
                         details="Campos: " + ", ".join(changed)))
+        version = uuid.uuid4().hex
+        row = db.get(AppSetting, VERSION_KEY)
+        if row is None:
+            db.add(AppSetting(key=VERSION_KEY, value=version))
+        else:
+            row.value = version
     db.commit()
+    if changed:
+        _loaded["version"] = version  # this server already applies them below
     if company:
         TENANT_OVERRIDES.setdefault(company, {}).update({name: getattr(candidate, name) for name in clean})
     else:

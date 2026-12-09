@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app import evidence, legal, licensing, privacy
 from app.config import settings
 from app.db import get_db
-from app.tenancy import DEFAULT_TENANT_ID, ensure_company_active, set_tenant
+from app.tenancy import DEFAULT_TENANT_ID, act_as, ensure_company_active, set_tenant
 from app.models import AppUser, BioStarEmployee, Geofence, MobileAccessPolicy, MobileSession, Punch, PunchType, Role
 from app.biostar_sync import directory_entry
 from app.schemas import PunchIn
@@ -34,6 +34,7 @@ from app.services import audit
 router = APIRouter()
 # applied per-route below via dependencies
 bearer = HTTPBearer(auto_error=False)
+# shortcut: per server, so N servers allow N times more (the account lock in the DB holds); Redis past 2 servers
 FAILED: dict[str, deque] = defaultdict(deque)
 
 
@@ -124,6 +125,7 @@ def _active_sessions(db: Session, user_id: int) -> list[MobileSession]:
     return [row for row in rows if _aware(row.expires_at) > now]
 
 
+# shortcut: per server, so N servers allow N times more (the account lock in the DB holds); Redis past 2 servers
 RATE: dict[str, deque] = defaultdict(deque)
 RATE_LIMIT_PER_MINUTE = 120         # per phone session (an app never needs more)
 PUBLIC_LIMIT_PER_MINUTE = 600       # per IP for sign-in / refresh: many phones share one carrier or office IP
@@ -197,7 +199,7 @@ def mobile_login(payload: MobileLoginIn, request: Request, db: Session = Depends
     user = db.query(AppUser).filter(func.lower(AppUser.username) == payload.username.lower(),
                                     AppUser.tenant_id == DEFAULT_TENANT_ID).first()
     if user is not None:
-        set_tenant(db, user.tenant_id)
+        act_as(db, user.tenant_id)
         ensure_not_locked(user)  # 0.9.1: the same account lock as the panel
     if not user or not user.active or not verify_password(payload.password, user.password_hash):
         attempts.append(now.timestamp())
@@ -238,7 +240,7 @@ def mobile_refresh(payload: RefreshIn, db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     if not session or session.revoked_at is not None or _aware(session.expires_at) <= now or session.device_id != payload.device_id:
         raise HTTPException(401, "La sesión del teléfono caducó. Pide a tu administrador un código nuevo para activar la app.")
-    set_tenant(db, session.tenant_id)
+    act_as(db, session.tenant_id)
     if via_previous and session.latest_seen:
         # The old token came back after the phone already used the new one: someone copied it. Close the session.
         session.revoked_at, session.revoked_reason = now, "refresh_reuse"

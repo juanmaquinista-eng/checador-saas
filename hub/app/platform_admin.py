@@ -8,6 +8,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.account import ensure_email_free, new_temporary_password
@@ -48,17 +49,20 @@ def create_company(payload: CompanyIn, admin: AppUser = Depends(require_admin), 
     if db.query(Tenant).filter(Tenant.slug == payload.slug).first():
         raise HTTPException(409, "Ya existe una empresa con ese identificador.")
     ensure_email_free(db, email)
-    company = Tenant(slug=payload.slug, name=payload.name.strip())
-    db.add(company)
-    db.flush()
-    db.commit()
     temporary = new_temporary_password()
-    with SessionLocal() as company_db:  # the first administrator belongs to the new company, not to the platform's
+    # The company and its first administrator are saved together or not at all: never a company nobody can enter.
+    with SessionLocal() as company_db:  # the administrator belongs to the new company, not to the platform's
+        company = Tenant(slug=payload.slug, name=payload.name.strip())
+        company_db.add(company)
+        company_db.flush()
         set_tenant(company_db, company.id)
         company_db.add(AppUser(username=re.sub(r"[^a-z0-9_.-]", "", email.split("@")[0])[:80].ljust(3, "0"),
                                full_name=payload.admin_name.strip(), email=email, role=Role.ADMIN, active=True,
                                password_hash=hash_password(temporary), must_change_password=True))
-        company_db.commit()
+        try:
+            company_db.commit()
+        except IntegrityError:  # the same identifier or e-mail was taken a moment ago by another request
+            raise HTTPException(409, "Ya existe una empresa con ese identificador o una cuenta del panel con ese correo.")
     audit(db, admin.id, "platform.company_created", "tenant", str(company.id), f"{company.name} · admin {email}")
     db.commit()
     return {**_view(company), "admin_email": email, "temporary_password": temporary}
