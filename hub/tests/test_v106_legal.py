@@ -27,6 +27,7 @@ def test_company_notice_cannot_be_accepted_or_published_with_blanks(monkeypatch,
         set_tenant(db, DEFAULT_TENANT_ID)
         complete = privacy.current_notice(db)
         assert complete["complete"] and "Empresa de Prueba" in complete["text"] and "Plataforma de Prueba" in complete["text"]
+        assert complete["text"].count("Cloudflare") == 1  # the platform sits behind Cloudflare: named once, as a provider
         monkeypatch.setattr(settings, "company_address", "")
         blank = privacy.current_notice(db)
         assert not blank["complete"] and blank["missing"] == ["domicilio de la empresa"]

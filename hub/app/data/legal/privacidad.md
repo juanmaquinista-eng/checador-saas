@@ -16,7 +16,7 @@ Necesarias para el servicio: crear y proteger tu cuenta, darte acceso al panel, 
 No usamos tus datos para mercadotecnia ni publicidad, no los vendemos y no hacemos perfiles. Si algún día quisiéramos hacerlo, te pediríamos antes tu consentimiento por separado.
 
 Transferencias y encargados
-No transferimos tus datos a terceros, salvo a autoridades que los requieran conforme a la ley. Usamos proveedores que los tratan por nuestra cuenta, sin poder usarlos para sí mismos: hospedaje ({platform_hosting}) y envío de correo.
+No transferimos tus datos a terceros, salvo a autoridades que los requieran conforme a la ley. Usamos proveedores que los tratan por nuestra cuenta, sin poder usarlos para sí mismos: hospedaje ({platform_hosting}); Cloudflare, Inc., que recibe primero cada conexión para dar el nombre de dominio, el certificado de seguridad y la protección contra ataques y abusos, y que puede procesar la dirección IP y los datos técnicos de la conexión en servidores fuera de México, incluidos los Estados Unidos; y envío de correo.
 
 Derechos ARCO y revocación
 Puedes pedir acceso, rectificación, cancelación u oposición, o revocar tu consentimiento, escribiendo a {platform_contact_email} desde el correo de tu cuenta, con tu nombre, lo que pides y, si es rectificación, el dato correcto. Respondemos en un plazo máximo de 20 días y, si procede, lo hacemos efectivo en los 15 días siguientes. El trámite es gratuito. Algunos datos, como la bitácora de seguridad y las constancias de aceptación, los conservamos aunque canceles tu cuenta mientras puedan necesitarse para cumplir la ley o defender un derecho.

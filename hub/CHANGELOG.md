@@ -8,6 +8,7 @@
 - **Constancia trazable:** cada aceptación guarda persona (nombre y correo de ese momento), fecha, IP, navegador, canal, versión y SHA-256 del texto exacto; el texto se guarda sin cambios en `legal_texts` (migración 0012). «Descargar constancias de aceptación» (CSV) en *Salud y respaldos*; la plataforma ve todas las empresas.
 - **Aviso de empleados nuevo:** incluye todos los elementos del art. 15 de la LFPDPPP (2025) y dice quién guarda los datos: el servidor de la empresa, o la plataforma como encargada (y su hospedaje) en el servicio en la nube. Cada cambio del texto es una versión nueva que se vuelve a aceptar.
 - **La plataforma edita los textos** (*Servicios y configuración → Empresa y reglas → Textos legales que ven los clientes*): cada publicación es una versión nueva que se guarda y que los clientes aceptan otra vez; se puede restaurar el borrador original. Solo el administrador de la plataforma.
+- **Cloudflare delante de la plataforma:** figura como proveedor en el aviso de la plataforma, como subencargado en el Anexo A, en la plantilla del aviso de los empleados (en la nube) y con sus cookies de seguridad (`__cf_bm`, `cf_clearance`, `_cfuvid`, estrictamente necesarias) en la política de cookies.
 - **Menos datos:** el directorio ya no pide ni copia de BioStar X el teléfono del empleado (no se usaba).
 - **App 1.3.0:** casillas separadas, lectura de términos y aviso dentro de la app y «Licencias de terceros» con la licencia OFL de las letras incluidas.
 

@@ -67,7 +67,7 @@ def _transfers_text(db: Session) -> str:
         tunnel = bool(settings_store.get_secret(db, "cloudflare_tunnel_token"))
     except Exception:  # noqa: BLE001
         tunnel = False
-    if tunnel:
+    if tunnel and not settings.platform_legal_name.strip():  # on the platform, _storage_text already names Cloudflare
         parts.append("Las checadas desde fuera de la red de la empresa viajan cifradas a través de Cloudflare, Inc. "
                      "(servicio de conexión segura), que no las almacena")
     if settings.gis_online_maps:
@@ -105,8 +105,10 @@ def _storage_text(company: str) -> str:
     platform, hosting = settings.platform_legal_name.strip(), settings.platform_hosting.strip()
     if not platform:
         return f"Los datos se guardan en el servidor de {company}."
-    return (f"los datos se guardan en la plataforma de {platform}, que los trata solo por cuenta de {company} como "
-            f"encargada{', en servidores de ' + hosting if hosting else ''}.")
+    return (f"Los datos se guardan en la plataforma de {platform}, que los trata solo por cuenta de {company} como "
+            f"encargada{', en servidores de ' + hosting if hosting else ''}. Las conexiones de la aplicación y del panel "
+            "pasan cifradas por Cloudflare, Inc. (nombre de dominio, certificado y protección contra ataques), que puede "
+            "procesar la dirección IP y los datos técnicos de la conexión fuera de México y no guarda tus checadas.")
 
 
 def current_notice(db: Session) -> dict[str, Any]:
