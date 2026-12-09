@@ -201,7 +201,7 @@ def mobile_login(payload: MobileLoginIn, request: Request, db: Session = Depends
     if user is not None:
         act_as(db, user.tenant_id)
         ensure_not_locked(user)  # 0.9.1: the same account lock as the panel
-    if not user or not user.active or not verify_password(payload.password, user.password_hash):
+    if not verify_password(payload.password, user.password_hash if user else None) or not user.active:
         attempts.append(now.timestamp())
         register_failure(db, user if user and user.active else None, "mobile.login_failed", payload.username)
         raise HTTPException(401, "Usuario o contraseña incorrectos.")

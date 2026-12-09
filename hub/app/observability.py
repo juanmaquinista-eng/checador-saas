@@ -213,9 +213,31 @@ async def health_report(db: Session) -> dict[str, Any]:
     checks.append(await asyncio.to_thread(disk_encryption_check))
     lic = licensing.evaluate(db)
     checks.append(_check("Licencia", lic.state in ("active", "demo"), lic.message))
+    checks.append(suspicious_access_check(db))
 
     overall = "fail" if any(c["status"] == "fail" for c in checks) else "ok"
     return {"status": overall, "checked_at": datetime.now(timezone.utc).isoformat(), "checks": checks}
+
+
+# Failed sign-ins, second-step codes and password checks of the last hour, of every company. A normal day has a few;
+# a password-guessing attack has many, or locks several accounts. The alert goes out once, and again when it clears.
+FAILED_ACTIONS = ("auth.login_failed", "auth.2fa_failed", "mobile.login_failed", "reset.2fa_failed",
+                  "reset.email_2fa_failed", "reset.email_link_invalid", "account.password_check_failed",
+                  "account.confirm_2fa_failed")
+SUSPICIOUS_FAILURES_HOUR = 30
+SUSPICIOUS_LOCKS_HOUR = 3
+
+
+def suspicious_access_check(db: Session) -> dict[str, Any]:
+    from app.models import AuditLog
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    recent = db.query(AuditLog).execution_options(all_tenants=True).filter(AuditLog.created_at >= since)
+    failed = recent.filter(AuditLog.action.in_(FAILED_ACTIONS)).count()
+    locks = recent.filter(AuditLog.action.in_(("auth.locked", "auth.locked_ip"))).count()
+    return _check("Accesos sospechosos", failed < SUSPICIOUS_FAILURES_HOUR and locks < SUSPICIOUS_LOCKS_HOUR,
+                  f"En la última hora: {failed} intentos fallidos y {locks} cuentas bloqueadas."
+                  + (" Revisa la Bitácora de seguridad." if failed >= SUSPICIOUS_FAILURES_HOUR or locks >= SUSPICIOUS_LOCKS_HOUR else ""),
+                  failed=failed, locks=locks)
 
 
 _last_alert_state: dict[str, str] = {}

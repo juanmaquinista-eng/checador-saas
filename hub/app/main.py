@@ -308,6 +308,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+from app.netpolicy import BodyLimit  # noqa: E402
+app.add_middleware(BodyLimit)
 
 
 @app.exception_handler(IntegrityError)
@@ -514,6 +516,9 @@ def _rate_limit(request: Request, bucket: str, limit: int, window: int = 900, re
         raise HTTPException(status_code=429, detail="Demasiados intentos desde este equipo. Inténtalo de nuevo en 15 minutos.")
     if record:
         attempts.append(now)
+    if len(FAILED_LOGINS) > 20000:  # forget idle addresses so many different IPs can't grow the table without limit
+        for stale in [k for k, w in FAILED_LOGINS.items() if not w or now - w[-1] > window]:
+            FAILED_LOGINS.pop(stale, None)
     return key
 
 

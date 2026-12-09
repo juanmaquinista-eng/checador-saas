@@ -1,5 +1,7 @@
 import os
+import secrets
 import threading
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 import jwt
 from argon2 import PasswordHasher
@@ -60,7 +62,14 @@ def ensure_new_password(password: str, username: str | None = None, full_name: s
 _HASH_SLOTS = threading.BoundedSemaphore(max(2, min(8, os.cpu_count() or 2)))
 
 
-def verify_password(password: str, hashed: str) -> bool:
+@lru_cache(maxsize=1)
+def _dummy_hash() -> str:
+    return hash_password(secrets.token_urlsafe(16))
+
+
+def verify_password(password: str, hashed: str | None) -> bool:
+    """With no hash (unknown user) the check still costs the same, so timing doesn't reveal which accounts exist."""
+    hashed = hashed or _dummy_hash()
     with _HASH_SLOTS:
         try:
             return password_hash.verify(hashed, password)
