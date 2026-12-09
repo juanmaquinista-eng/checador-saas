@@ -319,7 +319,7 @@ def _profile(db: Session, user: AppUser, session: MobileSession | None = None) -
         "punching_allowed_by_license": lic.punching_allowed,
         "privacy": {**{k: v for k, v in privacy.current_notice(db).items() if k != "photo_warning"}, "accepted": privacy.has_accepted(db, user),
                     "required": settings.privacy_acceptance_required},
-        "terms": {k: v for k, v in legal.document("terminos").items() if k in ("title", "text", "version")},
+        "terms": {k: v for k, v in legal.document("terminos", db).items() if k in ("title", "text", "version")},
     }
 
 

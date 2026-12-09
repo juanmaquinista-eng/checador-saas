@@ -163,7 +163,7 @@ def accept(db: Session, user: AppUser, channel: str, *, terms: bool, notice_ok: 
         raise HTTPException(409, "Tu empresa todavía no completa su aviso de privacidad. Avísale a tu administrador.")
     if legal.missing_platform_fields():
         raise HTTPException(409, legal.NOT_READY)
-    terms_doc = legal.document("terminos")
+    terms_doc = legal.document("terminos", db)
     legal.record(db, user, "terminos", terms_doc["text"], terms_doc["version"], channel, request)
     legal.record(db, user, "aviso", notice["text"], notice["version"], channel, request)
     db.commit()

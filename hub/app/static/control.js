@@ -228,6 +228,29 @@
     logTimer = setInterval(() => { if ($('log-live')?.checked && C().state.view === 'control' && tab === 'logs') load().catch(()=>{}); else if (!$('log-view')) clearInterval(logTimer); }, 5000);
   }
 
+  // 1.0.0: the platform edits the legal texts its clients see. Each save is a new version everyone accepts again.
+  async function legalEditor(body){
+    let docs = await C().api('/api/admin/platform/legal');
+    const card = document.createElement('form'); card.className = 'form-card'; body.appendChild(card);
+    const draw = (key) => {
+      const d = docs.find(x => x.doc === key) || docs[0];
+      card.innerHTML = `<h4>Textos legales que ven los clientes</h4><p class="helper">Al guardar se publica una versión nueva: quien aceptó la anterior la acepta otra vez y todas las versiones quedan guardadas. Puedes usar <code>{platform_legal_name}</code>, <code>{platform_address}</code>, <code>{platform_contact_email}</code> y <code>{platform_hosting}</code>; se llenan con los datos legales de arriba.</p>
+        <div class="form-grid"><div class="field"><label for="legal-doc">Documento</label><select id="legal-doc">${docs.map(x => `<option value="${x.doc}"${x.doc === d.doc ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></div>
+        <div class="field"><label>Versión publicada</label><p class="helper">${esc(d.version)} · ${d.edited ? 'editado por la plataforma' : 'borrador original'} · ${d.versions.length} versión(es) guardada(s) · <a href="/legal/${d.doc}" target="_blank" rel="noopener">Ver como cliente</a></p></div>
+        <div class="field full"><label for="legal-text">Texto</label><textarea id="legal-text" rows="16" maxlength="60000">${esc(d.template)}</textarea></div></div>
+        <div class="form-actions">${d.edited ? '<button type="button" class="btn btn-secondary" id="legal-restore">Restaurar el borrador original</button>' : ''}<button class="btn btn-primary" type="submit">Publicar nueva versión</button></div>`;
+      card.querySelector('#legal-doc').addEventListener('change', e => draw(e.target.value));
+      const save = async (text) => {
+        if (!confirm('Se publicará una versión nueva y los clientes deberán aceptarla de nuevo. ¿Continuar?')) return;
+        try { const r = await C().api(`/api/admin/platform/legal/${d.doc}`, {method:'PUT', body: JSON.stringify({text})}); docs = docs.map(x => x.doc === d.doc ? r : x); C().toast(`Publicada la versión ${r.version}.`); draw(d.doc); }
+        catch (err) { C().toast(err.message, true); }
+      };
+      card.querySelector('#legal-restore')?.addEventListener('click', () => save(''));
+      card.onsubmit = e => { e.preventDefault(); save(card.querySelector('#legal-text').value); };
+    };
+    draw(docs[0].doc);
+  }
+
   async function renderGeneral(body){
     const [s, b] = await Promise.all([C().api('/api/admin/system/settings'), C().api('/api/branding')]);
     body.innerHTML = `<form class="form-card${C().can('license.view') ? '' : ' hidden'}" id="brand-form"><h4>Identidad de la empresa</h4><p class="helper">Aparece en el inicio de sesión, el menú y los reportes.</p>
@@ -242,6 +265,7 @@
       ${formHtml('privacy','Privacidad y retención','El texto del aviso se edita en «Salud y respaldos».', s.privacy)}
       ${Object.keys(s.legal||{}).length ? formHtml('legal','Datos legales del proveedor','Llenan los <a href="/legal/terminos" target="_blank" rel="noopener">términos</a>, el <a href="/legal/privacidad" target="_blank" rel="noopener">aviso de privacidad</a>, la <a href="/legal/cookies" target="_blank" rel="noopener">política de cookies</a> y la <a href="/legal/reembolso" target="_blank" rel="noopener">de reembolso</a>. Los textos son borradores: revísalos con un abogado.', s.legal) : ''}`;
     bindForms(body);
+    if (Object.keys(s.legal||{}).length) legalEditor(body).catch(err => C().toast(err.message, true));
     showEvidenceSummary(body).catch(()=>{});
     $('brand-form').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target;

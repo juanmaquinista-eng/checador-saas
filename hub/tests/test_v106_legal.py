@@ -5,6 +5,7 @@ import io
 from fastapi.testclient import TestClient
 
 from app import privacy
+from app.legal import sha256
 from app.config import settings
 from app.db import SessionLocal
 from app.models import LegalText, PrivacyAcceptance
@@ -88,3 +89,26 @@ def test_panel_acceptance_waits_for_the_platform_legal_data(monkeypatch):
         theirs = _login(client, other_admin, PASSWORD)
         r = client.post("/api/auth/legal/accept", headers=theirs, json={"terminos": True, "privacidad": True})
         assert r.status_code == 409 and "proveedor" in r.json()["detail"]
+
+
+def test_platform_edits_a_text_and_everyone_accepts_the_new_version(monkeypatch, legal_ready):
+    monkeypatch.setattr(settings, "legal_acceptance_required", True)
+    _, other_admin, _ = _other_company()
+    from app.main import app
+    with TestClient(app) as client:
+        mine = _login(client, settings.bootstrap_admin_username, settings.bootstrap_admin_password)
+        theirs = _login(client, other_admin, PASSWORD)
+        assert client.post("/api/auth/legal/accept", headers=theirs, json={"terminos": True, "privacidad": True}).status_code == 200
+        before = client.get("/api/legal/terminos").json()
+        new = "Términos nuevos de {platform_legal_name}, con {llaves} que no son datos. " * 5
+        assert client.put("/api/admin/platform/legal/terminos", headers=theirs, json={"text": new}).status_code == 403  # clients never
+        r = client.put("/api/admin/platform/legal/terminos", headers=mine, json={"text": new})
+        assert r.status_code == 200 and r.json()["edited"] and r.json()["template"] == new.strip()
+        after = client.get("/legal/terminos").text
+        assert "Términos nuevos de Plataforma de Prueba" in after and "{llaves}" in after
+        assert client.get("/api/legal/terminos").json()["version"] != before["version"]
+        assert [d["doc"] for d in client.get("/api/auth/legal", headers=theirs).json()["pending"]] == ["terminos"]
+        published = sha256(client.get("/api/legal/terminos").json()["text"])  # kept from the moment it was published
+        assert client.get(f"/api/admin/legal/texts/{published}", headers=mine).status_code == 200
+        restored = client.put("/api/admin/platform/legal/terminos", headers=mine, json={"text": ""}).json()
+        assert not restored["edited"] and restored["version"] == before["version"]
