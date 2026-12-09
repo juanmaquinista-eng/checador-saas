@@ -42,6 +42,23 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class CompanyInvite(Base):
+    """1.0.0 · single-use sign-up link the platform sends to a new company. Only the SHA-256 of the token is stored.
+    Not TenantScoped: it is looked up before anyone knows which company it is for."""
+    __tablename__ = "company_invites"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    email: Mapped[str] = mapped_column(String(200))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    email_status: Mapped[str] = mapped_column(String(30), default="not_requested", nullable=False)
+    email_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
 class AppUser(TenantScoped, Base):
     __tablename__ = "app_users"
     __table_args__ = (UniqueConstraint("tenant_id", "username", name="uq_app_users_tenant_username"),

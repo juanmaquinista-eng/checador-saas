@@ -16,7 +16,7 @@ from app.db import SessionLocal, get_db
 from app.models import AppUser, Role, Tenant
 from app.security import hash_password, require_admin, require_confirmation
 from app.services import audit
-from app.tenancy import set_tenant
+from app.tenancy import ALL_TENANTS, set_tenant
 
 router = APIRouter(prefix="/api/admin/platform")
 
@@ -40,7 +40,9 @@ def _view(company: Tenant) -> dict:
 
 @router.get("/companies")
 def list_companies(_: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
-    return [_view(c) for c in db.query(Tenant).order_by(Tenant.id)]
+    from app.company_signup import invite_status
+    with_admin = {t for (t,) in db.query(AppUser.tenant_id).filter(AppUser.role == Role.ADMIN).execution_options(**ALL_TENANTS)}
+    return [{**_view(c), "has_admin": c.id in with_admin, "invite": invite_status(db, c.id)} for c in db.query(Tenant).order_by(Tenant.id)]
 
 
 @router.post("/companies", status_code=201, dependencies=[Depends(require_confirmation)])

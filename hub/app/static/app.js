@@ -85,15 +85,15 @@
   const badge = (status) => { const map={synced:['Verificado en BioStar X','green'],pending:['Pendiente','amber'],failed:['Error','red'],uncertain:['Revisar','red'],not_configured:['Local','gray']}; const v=map[status]||[status,'gray']; return `<span class="badge ${v[1]}">${v[0]}</span>`; };
   const punchLabel = (type) => ({entry:'Entrada',exit:'Salida',break_start:'Inicio de comida',break_end:'Regreso de comida'}[type]||type);
 
-  window.CaneIT = { api, toast, esc, dateFmt, state, can, initials, afterLogin: (data) => afterLogin(data), logout: (show) => logout(show), refreshUser: () => refreshUser(), reloadView: () => navigate(state.view), go: (view) => navigate(view) };
+  window.CaneIT = { api, toast, esc, dateFmt, state, can, initials, privacyCard: () => privacyCard(), afterLogin: (data) => afterLogin(data), logout: (show) => logout(show), refreshUser: () => refreshUser(), reloadView: () => navigate(state.view), go: (view) => navigate(view) };
   function showLogin(){ $('login-view').classList.remove('hidden'); $('app-view').classList.add('hidden'); }
-  function showApp(){ $('login-view').classList.add('hidden'); $('app-view').classList.remove('hidden'); $('user-name').textContent=state.user.full_name; $('user-role').textContent=state.user.role_name||'Empleado'; $('user-avatar').textContent=initials(state.user.full_name); document.querySelectorAll('#navigation [data-view]').forEach(el=>el.classList.toggle('hidden',!canView(el.dataset.view))); if(window.CaneITAccess)window.CaneITAccess.badge(); }
+  function showApp(){ $('login-view').classList.add('hidden'); $('app-view').classList.remove('hidden'); $('user-name').textContent=state.user.full_name; $('user-role').textContent=state.user.role_name||'Empleado'; $('user-avatar').textContent=initials(state.user.full_name); document.querySelectorAll('#navigation [data-view]').forEach(el=>el.classList.toggle('hidden',!canView(el.dataset.view))); titles.control=can('license.view')?'Servicios y configuración':'Configuración'; document.querySelector('#navigation [data-view=control]').textContent=titles.control; if(window.CaneITAccess)window.CaneITAccess.badge(); }
   async function refreshUser(){ state.user=await api('/api/auth/me'); showApp(); return state.user; }
   async function afterLogin(data){
     state.token=data.access_token; state.user=data.user; sessionStorage.setItem('attendance_token',state.token);
     if(data.session_scope && data.session_scope!=='full'){ window.CaneITAccess.restricted(data); return; }
     if(state.user.role!=='employee')await ensurePanelAccepted();
-    state.gisConfig=await api('/api/gis/config'); showApp(); await navigate((location.hash||'').slice(1)||firstView());
+    state.gisConfig=await api('/api/gis/config'); showApp(); window.CaneITControl?.applyBranding(); await navigate((location.hash||'').slice(1)||firstView());
     requireBackupPassword();
   }
   // 0.9.2: without the backup password there is no backup at all. Whoever can configure it is asked right away.
@@ -112,7 +112,7 @@
       catch(err){holder.querySelector('#bk-error').textContent=err.message;}});
   }
   function firstView(){ return ['dashboard','employees','punches','reports','anomalies','access','security','geofences','system'].find(canView)||'dashboard'; }
-  function logout(show=true){if(show&&state.token)fetch('/api/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${state.token}`}}).catch(()=>{});state.token=null;state.user=null;sessionStorage.removeItem('attendance_token');showLogin();if(show)toast('Sesión cerrada.');}
+  function logout(show=true){if(show&&state.token)fetch('/api/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${state.token}`}}).catch(()=>{});state.token=null;state.user=null;sessionStorage.removeItem('attendance_token');showLogin();window.CaneITControl?.applyBranding();if(show)toast('Sesión cerrada.');}
 
   $('login-form').addEventListener('submit', async e=>{
     e.preventDefault(); $('login-error').textContent='';
@@ -854,10 +854,23 @@
     $('view-anomalies').querySelectorAll('.review-flag').forEach(b=>b.addEventListener('click',async()=>{const note=prompt('Nota de revisión (opcional):')||'';try{await api(`/api/admin/anomalies/${b.dataset.id}/review`,{method:'POST',body:JSON.stringify({note})});toast('Alerta revisada.');await renderAnomalies();}catch(err){toast(err.message,true);}}));
   }
 
+  // The employees' privacy notice and the evidence of who accepted it: in «Salud y respaldos» for the platform and in
+  // «Configuración» for each client company (each one edits its own notice).
+  async function privacyCard(){
+    const priv=await api('/api/admin/privacy/settings');
+    const box=document.createElement('div');
+    box.innerHTML=`<form class="form-card privacy-form"><h4>Aviso de privacidad ${priv.is_template?'<span class="badge amber">Plantilla: revísala con tu área legal</span>':'<span class="badge green">Versión '+esc(priv.version)+'</span>'}</h4><p class="helper">Aceptado por ${priv.accepted_count} empleado(s) en esta versión. La ubicación exacta se borra a los ${priv.location_retention_days} días y los intentos rechazados a los ${priv.rejected_attempt_retention_days} días. Al guardar cambios, todos deben aceptarlo de nuevo.</p>${priv.photo_warning?`<p class="notice amber">${esc(priv.photo_warning)}</p>`:''}${priv.missing&&priv.missing.length?`<p class="notice amber">Falta ${esc(priv.missing.join(', '))}. Complétalo en Configuración → Privacidad y retención; mientras falte, nadie puede aceptar el aviso ni checar.</p>`:''}<div class="field full"><textarea name="text" rows="12">${esc(priv.text)}</textarea></div><div class="form-actions">${can('audit.view')?'<button class="btn btn-secondary" type="button" id="legal-csv">Descargar constancias de aceptación</button>':''}<button class="btn btn-primary" type="submit">Guardar nueva versión</button></div></form>`;
+    const form=box.firstElementChild;
+    if(!can('privacy.edit')){form.querySelector('textarea').readOnly=true;form.querySelector('[type=submit]').remove();}
+    form.querySelector('#legal-csv')?.addEventListener('click',async()=>{try{const r=await api('/api/admin/legal/acceptances.csv',{raw:true});const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='constancias-de-aceptacion.csv';a.click();URL.revokeObjectURL(url);}catch(err){toast(err.message,true);}});
+    form.addEventListener('submit',async e=>{e.preventDefault();if(!confirm('Se publicará una nueva versión y todos los empleados deberán aceptarla. ¿Continuar?'))return;try{await api('/api/admin/privacy/notice',{method:'PUT',body:JSON.stringify({text:new FormData(form).get('text')})});toast('Aviso actualizado.');form.replaceWith(await privacyCard());}catch(err){toast(err.message,true);}});
+    return form;
+  }
+
   // ------------------------------------------------------------ Salud, respaldos y privacidad
   async function renderSystem(){
     $('view-system').innerHTML='<div class="empty">Revisando cada capa…</div>';
-    const [health,bk,migrations,priv]=await Promise.all([api('/api/admin/system/health'),api('/api/admin/system/backups'),api('/api/admin/system/migrations'),api('/api/admin/privacy/settings')]);
+    const [health,bk,migrations]=await Promise.all([api('/api/admin/system/health'),api('/api/admin/system/backups'),api('/api/admin/system/migrations')]);
     const pill=s=>s==='ok'?'<span class="badge green">Correcto</span>':s==='fail'?'<span class="badge red">Falla</span>':'<span class="badge gray">Sin datos</span>';
     const size=b=>b>1e6?(b/1e6).toFixed(1)+' MB':(b/1e3).toFixed(0)+' KB';
     $('view-system').innerHTML=`<div class="page-heading"><div><h3>Salud del sistema</h3><p>Estado de cada capa, revisado cada 5 minutos. Las alertas por correo o webhook se configuran en Servicios y configuración.</p></div><div class="actions"><button id="health-refresh" class="btn btn-secondary">Revisar ahora</button></div></div>
@@ -867,7 +880,8 @@
         ${bk.full_backup_password?`<p class="helper" style="margin:0 18px 12px"><span class="badge green">Respaldo completo diario activo</span>${bk.copy_dir?` · copia en <code>${esc(bk.copy_dir)}</code>`:' · <span class="badge amber">Sin copia fuera del servidor</span>'}${bk.full_status&&bk.full_status.last_error?` · <span class="badge red">Último falló: ${esc(bk.full_status.last_error)}</span>`:''}${bk.full_status&&bk.full_status.copy_error?` · <span class="badge red">Copia externa falló: ${esc(bk.full_status.copy_error)}</span>`:''}</p>`:'<div class="notice amber" style="margin:0 18px 12px">Solo se respalda la base de datos. Para poder restaurar en otro servidor configura la contraseña de respaldos completos en Servicios y configuración → Respaldos y alertas.</div>'}
         <div class="table-scroll"><table><thead><tr><th>Archivo</th><th>Tipo</th><th>Fecha</th><th>Tamaño</th><th></th></tr></thead><tbody>${bk.backups.slice(0,15).map(b=>`<tr><td>${esc(b.file)}</td><td>${b.kind==='full'?'<span class="badge green">Completo · cifrado</span>':'<span class="badge gray">Base de datos</span>'}</td><td>${dateFmt(b.created_at)}</td><td>${size(b.size_bytes)}</td><td>${b.kind==='full'&&can('system.edit')?`<button class="btn btn-secondary btn-small" data-download="${esc(b.file)}">Descargar</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">Sin respaldos todavía.</td></tr>'}</tbody></table></div></div>
       <div class="table-card"><div class="table-toolbar"><h4>Versiones de la base de datos</h4></div><div class="table-scroll"><table><thead><tr><th>Versión</th><th>Cambio</th><th>Estado</th></tr></thead><tbody>${migrations.map(m=>`<tr><td>${esc(m.version)}</td><td>${esc(m.description)}</td><td>${m.applied?'<span class="badge green">Aplicada</span>':'<span class="badge amber">Pendiente</span>'}</td></tr>`).join('')}</tbody></table></div></div></div>
-      <form id="privacy-form" class="form-card"><h4>Aviso de privacidad ${priv.is_template?'<span class="badge amber">Plantilla: revísala con tu área legal</span>':'<span class="badge green">Versión '+esc(priv.version)+'</span>'}</h4><p class="helper">Aceptado por ${priv.accepted_count} empleado(s) en esta versión. La ubicación exacta se borra a los ${priv.location_retention_days} días y los intentos rechazados a los ${priv.rejected_attempt_retention_days} días. Al guardar cambios, todos deben aceptarlo de nuevo.</p>${priv.photo_warning?`<p class="notice amber">${esc(priv.photo_warning)}</p>`:''}${priv.missing&&priv.missing.length?`<p class="notice amber">Falta ${esc(priv.missing.join(', '))}. Complétalo en Configuración → Privacidad y retención; mientras falte, nadie puede aceptar el aviso ni checar.</p>`:''}<div class="field full"><textarea name="text" rows="12">${esc(priv.text)}</textarea></div><div class="form-actions">${can('audit.view')?'<button class="btn btn-secondary" type="button" id="legal-csv">Descargar constancias de aceptación</button>':''}<button class="btn btn-primary" type="submit">Guardar nueva versión</button></div></form>`;
+`;
+    $('view-system').append(await privacyCard());
     $('health-refresh').addEventListener('click',renderSystem);
     $('backup-now').addEventListener('click',async()=>{const b=$('backup-now');b.disabled=true;b.textContent='Respaldando…';try{const r=await api('/api/admin/system/backups',{method:'POST'});toast('Respaldo creado: '+r.file);await renderSystem();}catch(err){toast(err.message,true);b.disabled=false;b.textContent='Copia de la base';}});
     $('backup-full')?.addEventListener('click',()=>{
@@ -887,8 +901,6 @@
         catch(err){toast(err.message,true);b.disabled=false;b.textContent='Crear respaldo';}});
     });
     $('view-system').querySelectorAll('[data-download]').forEach(b=>b.addEventListener('click',async()=>{try{const response=await api(`/api/admin/system/backups/${encodeURIComponent(b.dataset.download)}/download`,{raw:true});const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=b.dataset.download;a.click();URL.revokeObjectURL(url);}catch(err){toast(err.message,true);}}));
-    $('legal-csv')?.addEventListener('click',async()=>{try{const r=await api('/api/admin/legal/acceptances.csv',{raw:true});const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='constancias-de-aceptacion.csv';a.click();URL.revokeObjectURL(url);}catch(err){toast(err.message,true);}});
-    $('privacy-form').addEventListener('submit',async e=>{e.preventDefault();if(!confirm('Se publicará una nueva versión y todos los empleados deberán aceptarla. ¿Continuar?'))return;try{await api('/api/admin/privacy/notice',{method:'PUT',body:JSON.stringify({text:new FormData(e.target).get('text')})});toast('Aviso actualizado.');await renderSystem();}catch(err){toast(err.message,true);}});
   }
 
   async function init(){

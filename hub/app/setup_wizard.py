@@ -212,18 +212,56 @@ def setup_complete(admin: AppUser = Depends(require_admin), db: Session = Depend
 
 
 # ------------------------------------------------------------------ branding
-def branding(db: Session) -> dict:
-    data = {**DEFAULT_BRANDING, **(settings_store.get_value(db, BRANDING_KEY, {}) or {})}
-    data["has_logo"] = _logo_file() is not None
+def _brand_company(db: Session | None = None) -> int:
+    """Whose brand: the company of this session or request; the platform's before anyone signs in."""
+    from app.config import current_tenant
+    from app.tenancy import DEFAULT_TENANT_ID, tenant_of
+    return (tenant_of(db) if db is not None else None) or current_tenant.get() or DEFAULT_TENANT_ID
+
+
+def _brand_key(company: int) -> str:
+    return BRANDING_KEY if company == 1 else f"t{company}:{BRANDING_KEY}"
+
+
+def _logo_path(company: int, ext: str) -> Path:
+    return data_path(f"branding/logo.{ext}" if company == 1 else f"branding/t{company}/logo.{ext}")
+
+
+def branding(db: Session, company: int | None = None) -> dict:
+    company = company or _brand_company(db)
+    data = {**DEFAULT_BRANDING, **(settings_store.get_value(db, _brand_key(company), {}) or {})}
+    if company != 1 and not data["company_name"]:
+        from app.models import Tenant
+        data["company_name"] = getattr(db.get(Tenant, company), "name", "")
+    data["has_logo"] = _logo_file(company) is not None
+    data["logo_url"] = "/branding/logo" if company == 1 else f"/branding/logo?company={company}"
     return data
 
 
-def _logo_file() -> Path | None:
+def _logo_file(company: int = 1) -> Path | None:
     for ext in ("png", "jpg"):
-        path = data_path(f"branding/logo.{ext}")
+        path = _logo_path(company, ext)
         if path.exists():
             return path
     return None
+
+
+def logo_kind(content: bytes) -> tuple[str, str]:
+    kind = next((v for magic, v in LOGO_TYPES.items() if content.startswith(magic)), None)
+    if not kind:
+        raise HTTPException(415, "Sube el logotipo en PNG o JPG.")
+    if len(content) > 1024 * 1024:
+        raise HTTPException(413, "El logotipo no debe pesar más de 1 MB.")
+    return kind
+
+
+def save_logo(company: int, content: bytes) -> None:
+    kind = logo_kind(content)
+    for old in ("png", "jpg"):
+        _logo_path(company, old).unlink(missing_ok=True)
+    target = _logo_path(company, kind[0])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
 
 
 class BrandingIn(BaseModel):
@@ -246,40 +284,31 @@ def get_branding(db: Session = Depends(get_db)):
 
 @router.put("/api/admin/branding")
 def put_branding(payload: BrandingIn, admin: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
-    settings_store.set_value(db, BRANDING_KEY, payload.model_dump())
+    settings_store.set_value(db, _brand_key(admin.tenant_id), payload.model_dump())
     db.add(AuditLog(actor_id=admin.id, action="branding.updated", entity="system", entity_id="branding", details=payload.company_name))
     db.commit()
-    return branding(db)
+    return branding(db, admin.tenant_id)
 
 
 @router.post("/api/admin/branding/logo")
 async def upload_logo(file: UploadFile = File(...), admin: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
     content = await file.read(1024 * 1024 + 1)
-    if len(content) > 1024 * 1024:
-        raise HTTPException(413, "El logotipo no debe pesar más de 1 MB.")
-    kind = next((v for magic, v in LOGO_TYPES.items() if content.startswith(magic)), None)
-    if not kind:
-        raise HTTPException(415, "Sube el logotipo en PNG o JPG.")
-    for old in ("png", "jpg"):
-        data_path(f"branding/logo.{old}").unlink(missing_ok=True)
-    target = data_path(f"branding/logo.{kind[0]}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
+    save_logo(admin.tenant_id, content)
     db.add(AuditLog(actor_id=admin.id, action="branding.logo", entity="system", entity_id="branding", details=f"{len(content)} bytes"))
     db.commit()
-    return branding(db)
+    return branding(db, admin.tenant_id)
 
 
 @router.delete("/api/admin/branding/logo")
 def delete_logo(admin: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
     for old in ("png", "jpg"):
-        data_path(f"branding/logo.{old}").unlink(missing_ok=True)
-    return branding(db)
+        _logo_path(admin.tenant_id, old).unlink(missing_ok=True)
+    return branding(db, admin.tenant_id)
 
 
 @router.get("/branding/logo", include_in_schema=False)
-def logo():
-    path = _logo_file()
+def logo(company: int = 1):
+    path = _logo_file(company)
     if not path:
         raise HTTPException(404, "Sin logotipo.")
     return FileResponse(path, media_type="image/png" if path.suffix == ".png" else "image/jpeg",

@@ -206,7 +206,8 @@ def test_server_backups_license_and_biostar_are_only_for_the_principal_company()
             assert client.get(path, headers=theirs).status_code == 403, path
         assert client.post("/api/admin/biostar/sync", headers=theirs).status_code == 403
         brand = {"company_name": "Otra", "tagline": "x", "primary_color": "#123456"}
-        assert client.put("/api/admin/branding", json=brand, headers=theirs).status_code == 403  # the login page is shared
+        assert client.put("/api/admin/branding", json=brand, headers=theirs).status_code == 200  # its own brand, after sign-in
+        assert client.get("/api/branding").json()["primary_color"] != "#123456"  # the login page keeps the platform's
         assert client.get("/api/admin/system/settings", headers=theirs).status_code == 200
         assert client.get("/api/admin/system/health", headers=mine).status_code == 200
 

@@ -39,6 +39,7 @@ from app import report_mail as _report_mail
 from app import leader, licensing
 from app import privacy as _privacy
 from app import legal as _legal
+from app import company_signup as _company_signup
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
 from app.scopes import require_staff, allowed_biostar_ids, ensure_in_scope
 from app.permissions import require_perm, has_perm, ensure_builtin_roles
@@ -330,6 +331,7 @@ app.include_router(platform_router)
 app.include_router(schedules_router)
 app.include_router(_report_mail.router)
 app.include_router(_legal.router)
+app.include_router(_company_signup.router)
 
 
 from app.netpolicy import (_on_local_listener, _loopback, PROXY_MARKS, client_ip, _is_https, TUNNEL_PREFIXES,  # noqa: E402
@@ -363,8 +365,7 @@ async def security_headers(request: Request, call_next):
 # 1.0.0 (SaaS): server, license, backups and the BioStar X connection belong to the platform (the principal company).
 # A company's own BioStar X is guarded by permissions instead: configuring it needs «integration.edit» (platform only),
 # seeing and syncing it needs the permissions the platform grants when it switches BioStar X on for the company.
-PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/platform",
-                  "/api/admin/branding")  # shortcut: one brand for the whole service; per-company logos come with signup
+PLATFORM_PATHS = ("/api/admin/system/", "/api/admin/license", "/api/admin/platform")
 COMPANY_SYSTEM_PATHS = ("/api/admin/system/settings",)  # filtered per company in settings_store
 
 
@@ -1183,9 +1184,12 @@ def punch_photo_image(punch_id: int, staff: AppUser = Depends(require_perm("punc
 
 
 @app.get("/api/admin/evidence/summary")
-def evidence_summary(_: AppUser = Depends(require_perm("system.view", "punches.photo", any_of=True)), db: Session = Depends(get_db)):
+def evidence_summary(user: AppUser = Depends(require_perm("system.view", "punches.photo", any_of=True)), db: Session = Depends(get_db)):
     from app import evidence as _evidence
-    return _evidence.summary(db)
+    summary = _evidence.summary(db)
+    if user.tenant_id != DEFAULT_TENANT_ID:
+        summary.pop("folder")  # the server's disk is the platform's business
+    return summary
 
 
 def _pinned_view() -> dict | None:
