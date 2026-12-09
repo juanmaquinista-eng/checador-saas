@@ -372,7 +372,7 @@ def login(payload: LoginIn, db: Session) -> dict:
     user = find_user(db, payload.username)
     if user is not None:
         ensure_not_locked(user)
-    if not user or not user.active or not verify_password(payload.password, user.password_hash):
+    if not verify_password(payload.password, user.password_hash if user else None) or not user.active:
         register_failure(db, user if user and user.active else None, "auth.login_failed", payload.username)
         raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos.")
     if user.totp_enabled:

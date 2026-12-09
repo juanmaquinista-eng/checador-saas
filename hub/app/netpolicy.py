@@ -72,3 +72,41 @@ def internet_blocked(request: Request) -> bool:
     return _public_client(request) and not settings.panel_allow_internet
 
 
+
+
+# Biggest body each path accepts. A form or JSON never needs more than the default (the CSV import allows 2 M
+# characters); the few uploads that are bigger are listed. Without this, anyone could send gigabytes to a public
+# endpoint and the multipart parser would spool them to disk before any check runs.
+DEFAULT_BODY_LIMIT = 10 * 1024 ** 2
+BODY_LIMITS = {"/api/setup/restore": 4 * 1024 ** 3 + 1024 ** 2, "/api/admin/system/update": 401 * 1024 ** 2,
+               "/api/admin/system/tunnel/binary": 121 * 1024 ** 2}
+TOO_BIG = "El archivo o los datos enviados son demasiado grandes."
+
+
+class BodyLimit:
+    """ASGI middleware: 413 when Content-Length is too big, or when a body without it grows past the limit."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        from fastapi import HTTPException
+        from fastapi.responses import JSONResponse
+        limit = BODY_LIMITS.get(scope["path"], DEFAULT_BODY_LIMIT)
+        declared = dict(scope["headers"]).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > limit:
+            response = JSONResponse({"detail": TOO_BIG}, 413, headers={"Cache-Control": "no-store", "Connection": "close"})
+            return await response(scope, receive, send)
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > limit:
+                raise HTTPException(413, TOO_BIG)  # FastAPI passes HTTPException through while it reads the body
+            return message
+
+        await self.app(scope, limited, send)

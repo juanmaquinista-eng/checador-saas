@@ -36,7 +36,6 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   mobile_scanner: ^7.5.0
   image_picker: ^1.2.4
   geolocator: ^14.1.2
@@ -46,7 +45,6 @@ dependencies:
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0
   intl: ^0.20.3
-  url_launcher: ^6.3.3
   crypto: ^3.0.8
   camera: ^0.12.2
   image: ^4.13.1

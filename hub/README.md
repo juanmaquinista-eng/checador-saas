@@ -10,7 +10,7 @@ Detalles en la guía PDF que acompaña al instalador (`windows/guia/guia.html`).
 
 ## Desarrollo
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(48))") \
 BOOTSTRAP_ADMIN_PASSWORD='Cambiar-123!' uvicorn app.main:app --reload
 python -m pytest -q
