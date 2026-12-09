@@ -56,24 +56,25 @@ class AccountTab extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 14),
-      OutlinedButton.icon(
-        onPressed: () => LegalTextScreen.open(context, 'Aviso de privacidad', '${privacy['text'] ?? ''}'),
-        icon: const Icon(Icons.privacy_tip_outlined),
-        label: const Text('Aviso de privacidad'),
+      Card(
+        child: Column(children: [
+          for (final (icon, label, open) in <(IconData, String, VoidCallback)>[
+            (Icons.privacy_tip_outlined, 'Aviso de privacidad',
+                () => LegalTextScreen.open(context, 'Aviso de privacidad', '${privacy['text'] ?? ''}')),
+            (Icons.description_outlined, 'Términos y condiciones',
+                () => LegalTextScreen.open(context, 'Términos y condiciones', '${terms['text'] ?? ''}')),
+            (Icons.copyright_outlined, 'Licencias de terceros',
+                () => showLicensePage(context: context, applicationName: 'CANE-IT Asistencia', applicationVersion: app.appVersion)),
+          ])
+            ListTile(
+              leading: Icon(icon, color: muted),
+              title: Text(label, style: const TextStyle(fontSize: 16, color: ink)),
+              trailing: const Icon(Icons.chevron_right, color: muted),
+              onTap: open,
+            ),
+        ]),
       ),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-        onPressed: () => LegalTextScreen.open(context, 'Términos y condiciones', '${terms['text'] ?? ''}'),
-        icon: const Icon(Icons.description_outlined),
-        label: const Text('Términos y condiciones'),
-      ),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-        onPressed: () => showLicensePage(context: context, applicationName: 'CANE-IT Asistencia', applicationVersion: app.appVersion),
-        icon: const Icon(Icons.copyright_outlined),
-        label: const Text('Licencias de terceros'),
-      ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 22),
       OutlinedButton.icon(
         onPressed: () => _unlink(context),
         style: OutlinedButton.styleFrom(foregroundColor: dangerRed),

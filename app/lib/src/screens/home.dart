@@ -237,12 +237,7 @@ class _CheckTabState extends State<CheckTab> {
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Row(children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: brandBlue.withValues(alpha: .1), borderRadius: BorderRadius.circular(10)),
-                child: Icon(last == null ? Icons.schedule : punchIcon('${last['punch_type']}'), color: brandBlue),
-              ),
+              Icon(last == null ? Icons.schedule : punchIcon('${last['punch_type']}'), color: brandBlue, size: 28),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -269,11 +264,11 @@ class _CheckTabState extends State<CheckTab> {
           for (var i = 0; i < next.length; i++) ...[
             if (i == 0)
               SizedBox(
-                height: 76,
+                height: 88,
                 child: FilledButton.icon(
                   onPressed: _busy ? null : () => _punch(next[i]),
                   icon: Icon(punchIcon(next[i]), size: 28),
-                  label: Text(punchVerbs[next[i]] ?? punchLabel(next[i]), style: const TextStyle(fontSize: 19)),
+                  label: Text(punchVerbs[next[i]] ?? punchLabel(next[i]), style: const TextStyle(fontSize: 20)),
                 ),
               )
             else
