@@ -202,6 +202,17 @@ class Settings(BaseSettings):
     location_retention_days: int = 365
     rejected_attempt_retention_days: int = 180
     privacy_acceptance_required: bool = True
+    # 1.0.0: who is responsible for the employees' data in each company's notice (never inherited from the platform)
+    company_legal_name: str = Field(default="", max_length=200)
+    company_address: str = Field(default="", max_length=300)
+    company_privacy_contact: str = Field(default="", max_length=200)
+    # 1.0.0: the platform's own legal identity, used in the terms, privacy, cookie and refund documents
+    platform_legal_name: str = Field(default="", max_length=200)
+    platform_address: str = Field(default="", max_length=300)
+    platform_contact_email: str = Field(default="", max_length=200)
+    platform_hosting: str = Field(default="", max_length=200)
+    # panel users of client companies accept the terms and the platform's privacy notice before using the panel
+    legal_acceptance_required: bool = True
 
     # Reglas de checada (0.5.0)
     punch_sequence_enforced: bool = True
@@ -492,7 +503,7 @@ def _tenant_value(self, name: str):
             values = TENANT_OVERRIDES.get(tenant, {})
             if name in values:
                 return values[name]
-            if name.startswith("biostar_"):  # a company never falls back to the platform's BioStar X
+            if name.startswith(("biostar_", "company_")):  # never the platform's BioStar X or legal identity
                 return type(self).model_fields[name].default
     return BaseSettings.__getattribute__(self, name)
 

@@ -219,7 +219,8 @@ class SessionManager {
   }
 
   Future<void> acceptPrivacy() async {
-    await authorized('POST', '/api/mobile/v1/privacy/accept');
+    // Hub 1.0.0: the two boxes the screen shows, terms of use and the company's notice.
+    await authorized('POST', '/api/mobile/v1/privacy/accept', body: {'terms': true, 'privacy': true});
     await refreshProfile();
   }
 

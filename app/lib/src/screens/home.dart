@@ -61,7 +61,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final profile = app.sessions.current?.profile ?? const <String, dynamic>{};
     final privacy = profile['privacy'] is Map ? Map<String, dynamic>.from(profile['privacy'] as Map) : const <String, dynamic>{};
     if (privacy['required'] == true && privacy['accepted'] != true) {
-      return PrivacyScreen(notice: '${privacy['text'] ?? ''}', onAccepted: () => setState(() {}));
+      final terms = profile['terms'] is Map ? Map<String, dynamic>.from(profile['terms'] as Map) : const <String, dynamic>{};
+      return PrivacyScreen(
+          notice: '${privacy['text'] ?? ''}', terms: '${terms['text'] ?? ''}', onAccepted: () => setState(() {}));
     }
     final company = (profile['company'] as String?)?.trim();
     return Scaffold(

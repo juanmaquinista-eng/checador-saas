@@ -6,7 +6,7 @@ from app.db import SessionLocal
 from app.models import BioStarEmployee
 
 
-def test_end_to_end_mobile_punch_and_rejection():
+def test_end_to_end_mobile_punch_and_rejection(legal_ready):
     with TestClient(app) as client:
         admin_login = client.post('/api/auth/login', json={
             'username': settings.bootstrap_admin_username, 'password': settings.bootstrap_admin_password
@@ -71,7 +71,8 @@ def test_end_to_end_mobile_punch_and_rejection():
             'punch_type': 'entry', 'latitude': 28.6353, 'longitude': -106.0889, 'accuracy_m': 7,
             'device_id': 'test-browser', 'idempotency_key': f'pilot-test-key-{uuid4().hex[:20]}'})
         assert blocked.status_code == 403 and 'privacidad' in blocked.json()['detail']
-        assert client.post('/api/privacy/accept', headers=employee_headers).status_code == 200
+        assert client.post('/api/privacy/accept', headers=employee_headers, json={'terms': True, 'privacy': False}).status_code == 422
+        assert client.post('/api/privacy/accept', headers=employee_headers, json={'terms': True, 'privacy': True}).status_code == 200
 
         payload = {
             'punch_type': 'entry', 'latitude': 28.6353, 'longitude': -106.0889,

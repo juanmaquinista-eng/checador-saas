@@ -37,6 +37,7 @@ from app.schedules import router as schedules_router
 from app import report_mail as _report_mail
 from app import licensing
 from app import privacy as _privacy
+from app import legal as _legal
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
 from app.scopes import require_staff, allowed_biostar_ids, ensure_in_scope
 from app.permissions import require_perm, has_perm, ensure_builtin_roles
@@ -296,6 +297,7 @@ app.include_router(directory_router)
 app.include_router(platform_router)
 app.include_router(schedules_router)
 app.include_router(_report_mail.router)
+app.include_router(_legal.router)
 
 
 from app.netpolicy import (_on_local_listener, _loopback, PROXY_MARKS, client_ip, _is_https, TUNNEL_PREFIXES,  # noqa: E402
@@ -625,7 +627,6 @@ def _employee_directory_row(employee: BioStarEmployee, local_user: AppUser | Non
         "schedule": employee.schedule,
         "name": employee.name,
         "email": employee.email,
-        "phone": employee.phone,
         "department": employee.department,
         "title": employee.title,
         "user_group_id": employee.user_group_id,
@@ -1800,9 +1801,14 @@ def privacy_notice(user: AppUser = Depends(get_current_user), db: Session = Depe
     return {**notice, "accepted": _privacy.has_accepted(db, user), "required": settings.privacy_acceptance_required and user.role == Role.EMPLOYEE}
 
 
+class PrivacyAcceptIn(BaseModel):
+    terms: bool = False
+    privacy: bool = False
+
+
 @app.post("/api/privacy/accept")
-def privacy_accept(user: AppUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _privacy.accept(db, user, "web")
+def privacy_accept(payload: PrivacyAcceptIn, request: Request, user: AppUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _privacy.accept(db, user, "web", terms=payload.terms, notice_ok=payload.privacy, request=request)
 
 
 @app.put("/api/admin/privacy/notice")
@@ -1810,14 +1816,18 @@ def privacy_update(payload: dict, admin: AppUser = Depends(require_perm("privacy
     text = str((payload or {}).get("text", "")).strip()
     if len(text) < 200:
         raise HTTPException(422, "El aviso de privacidad parece incompleto (mínimo 200 caracteres).")
-    return _privacy.update_notice(db, text[:20000], actor_id=admin.id)
+    try:
+        return _privacy.update_notice(db, text[:20000], actor_id=admin.id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/admin/privacy/settings")
 def privacy_settings(_: AppUser = Depends(require_perm("privacy.view")), db: Session = Depends(get_db)):
     from app.models import PrivacyAcceptance
     notice = _privacy.current_notice(db)
-    accepted = db.query(PrivacyAcceptance).filter(PrivacyAcceptance.notice_version == notice["version"]).count()
+    accepted = db.query(PrivacyAcceptance).filter(PrivacyAcceptance.document == "aviso",
+                                                  PrivacyAcceptance.notice_version == notice["version"]).count()
     return {**notice, "accepted_count": accepted, "location_retention_days": settings.location_retention_days,
             "rejected_attempt_retention_days": settings.rejected_attempt_retention_days,
             "acceptance_required": settings.privacy_acceptance_required,

@@ -44,6 +44,7 @@ b{font-weight:600}
 .warn{background:var(--amber-wash);border:1px solid var(--amber-line);color:var(--amber);border-radius:8px;padding:12px 14px;font-size:14px}
 .hidden{display:none!important}
 footer{text-align:center;color:var(--muted);font-size:13px;margin-top:16px}
+footer a,.note a{color:inherit}
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 </style>
 </head>
@@ -65,6 +66,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;margin-top:16px}
       <p id="ios-steps" class="warn hidden">En iPhone, por seguridad, el código no se pasa solo a la app: toca «Abrir la app», escribe el código de abajo (la dirección ya aparece escrita) y confirma. También puedes escanear el QR del correo desde la app.</p>
       <div class="code">Si la app te pide los datos a mano:<br>Dirección: <b id="server"></b><br>Código: <b id="code"></b></div>
       <p class="note">El código funciona una sola vez y en un solo teléfono. No lo compartas: quien lo use podría registrar asistencia a tu nombre.</p>
+      <p class="note">Antes de tu primera checada, la app te mostrará el aviso de privacidad de tu empresa y los <a href="/legal/terminos">Términos y condiciones</a> para que los aceptes. La app usa tu ubicación solo en el momento de cada checada.</p>
     </section>
 
     <section id="desktop" class="hidden">
@@ -78,7 +80,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;margin-top:16px}
       <a id="download2" class="btn btn-secondary hidden" href="#">Descargar la app</a>
     </section>
   </div>
-  <footer>CANE-IT Attendance Hub</footer>
+  <footer>CANE-IT Attendance Hub · <a href="/legal/terminos">Términos</a> · <a href="/legal/privacidad">Privacidad</a> · <a href="/legal/cookies">Cookies</a></footer>
 </main>
 <script src="/static/activar.js?v=0.9.3"></script>
 </body>

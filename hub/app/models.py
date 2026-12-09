@@ -488,6 +488,23 @@ class PrivacyAcceptance(TenantScoped, Base):
     notice_version: Mapped[str] = mapped_column(String(40))
     accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     channel: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # 1.0.0: evidence of each acceptance (terms, platform privacy notice or the company's notice): which exact
+    # text (its SHA-256, the text itself is in legal_texts), from which IP and browser, and who it was at the time.
+    document: Mapped[str] = mapped_column(String(20), default="aviso", server_default="aviso", nullable=False)
+    text_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    who: Mapped[str | None] = mapped_column(String(400), nullable=True)
+
+
+class LegalText(TenantScoped, Base):
+    """1.0.0: every version of a legal text someone was shown, kept unchanged so an acceptance can be traced to it."""
+    __tablename__ = "legal_texts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    document: Mapped[str] = mapped_column(String(20))
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class SchemaMigration(Base):

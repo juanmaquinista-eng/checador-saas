@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,12 @@ import 'src/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_MX');
+  // The bundled fonts are under the SIL OFL 1.1, which asks for its text to travel with them («Licencias de terceros»).
+  LicenseRegistry.addLicense(() async* {
+    for (final (font, file) in [('IBM Plex Sans', 'OFL-IBM-Plex-Sans.txt'), ('Familjen Grotesk', 'OFL-Familjen-Grotesk.txt')]) {
+      yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$file'));
+    }
+  });
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final state = AppState();
   runApp(CaneItApp(state: state));

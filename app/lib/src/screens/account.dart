@@ -29,6 +29,7 @@ class AccountTab extends StatelessWidget {
     final session = app.sessions.current;
     final profile = session?.profile ?? const <String, dynamic>{};
     final privacy = profile['privacy'] is Map ? Map<String, dynamic>.from(profile['privacy'] as Map) : const <String, dynamic>{};
+    final terms = profile['terms'] is Map ? Map<String, dynamic>.from(profile['terms'] as Map) : const <String, dynamic>{};
     Widget row(String label, String value, {IconData? icon}) => ListTile(
           leading: icon == null ? null : Icon(icon, color: muted),
           title: Text(label, style: const TextStyle(fontSize: 13, color: muted)),
@@ -56,10 +57,21 @@ class AccountTab extends StatelessWidget {
       ),
       const SizedBox(height: 14),
       OutlinedButton.icon(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => PrivacyScreen(notice: '${privacy['text'] ?? ''}', readOnly: true))),
+        onPressed: () => LegalTextScreen.open(context, 'Aviso de privacidad', '${privacy['text'] ?? ''}'),
         icon: const Icon(Icons.privacy_tip_outlined),
         label: const Text('Aviso de privacidad'),
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: () => LegalTextScreen.open(context, 'Términos y condiciones', '${terms['text'] ?? ''}'),
+        icon: const Icon(Icons.description_outlined),
+        label: const Text('Términos y condiciones'),
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: () => showLicensePage(context: context, applicationName: 'CANE-IT Asistencia', applicationVersion: app.appVersion),
+        icon: const Icon(Icons.copyright_outlined),
+        label: const Text('Licencias de terceros'),
       ),
       const SizedBox(height: 12),
       OutlinedButton.icon(

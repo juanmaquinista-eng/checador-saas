@@ -32,7 +32,7 @@ def _is_https(request: Request) -> bool:
     return (_on_local_listener(request) or _loopback(request)) and '"https"' in request.headers.get("cf-visitor", "")
 
 
-TUNNEL_PREFIXES = ("/api/mobile/v1/", "/static/activar.js")
+TUNNEL_PREFIXES = ("/api/mobile/v1/", "/static/activar.js", "/legal/", "/static/legal.css", "/static/vendor/fonts/")
 TUNNEL_EXACT = {"/activar", "/app/android", "/api/health", "/branding/logo"}
 
 
