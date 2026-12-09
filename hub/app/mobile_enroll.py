@@ -47,7 +47,7 @@ from app.biostar_sync import directory_entry
 from app.permissions import require_perm
 from app.scopes import ensure_in_scope
 from app.services import audit
-from app.tenancy import set_tenant
+from app.tenancy import act_as
 
 LOGGER = logging.getLogger("caneit.attendance.mobile_enroll")
 router = APIRouter()
@@ -59,6 +59,7 @@ ANDROID_PACKAGE = "mx.caneit.asistencia"
 RETRY_WINDOW = timedelta(minutes=15)
 MIN_APP_VERSION = "1.0.0"
 
+# shortcut: per server (codes carry 100 random bits, this only slows noise); Redis past 2 servers
 _FAILURES: dict[str, deque] = {}
 _GLOBAL_FAILURES: deque = deque()
 FAIL_WINDOW_SECONDS = 900
@@ -442,7 +443,7 @@ def _lookup(db: Session, request: Request, raw: str) -> MobileEnrollment:
     if row is None:
         _register_failure(request)
         raise HTTPException(404, GENERIC_INVALID)
-    set_tenant(db, row.tenant_id)
+    act_as(db, row.tenant_id)
     return row
 
 

@@ -129,6 +129,7 @@ def _iso(value: datetime | None) -> str | None:
 # cannot keep the administrator locked out by typing wrong passwords. The whole account is locked only after many
 # more failures (ACCOUNT_LOCK_FACTOR × the limit), typical of an attack from many addresses.
 ACCOUNT_LOCK_FACTOR = 5
+# shortcut: per server, so N servers allow N times more (the account lock in the DB holds); Redis past 2 servers
 _PAIR_FAILURES: dict[tuple[int, str], list[float]] = {}
 _PAIR_LOCKS: dict[tuple[int, str], float] = {}
 

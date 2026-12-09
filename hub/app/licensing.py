@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from app import hardware_id, license_key
 from app.license_codec import LICENSE_PREFIX, SEATS_PER_BLOCK, LicenseFormatError, load_public_key, verify_token
 from app.models import AppUser, AuditLog, LicenseState, MobileAccessPolicy, Role
+from app.tenancy import ALL_TENANTS
 
 LOGGER = logging.getLogger("caneit.attendance.license")
 APP_VERSION = "0.9.3"
@@ -93,6 +94,7 @@ def seats_used(db: Session) -> int:
         db.query(MobileAccessPolicy)
         .join(AppUser, AppUser.id == MobileAccessPolicy.app_user_id)
         .filter(MobileAccessPolicy.enabled.is_(True), AppUser.active.is_(True), AppUser.role == Role.EMPLOYEE)
+        .execution_options(**ALL_TENANTS)  # one license for the whole service, never one per company
         .count()
     )
 
@@ -106,7 +108,7 @@ def within_seats(db: Session, user_id: int, status: "LicenseStatus") -> bool:
         db.query(MobileAccessPolicy.app_user_id)
         .join(AppUser, AppUser.id == MobileAccessPolicy.app_user_id)
         .filter(MobileAccessPolicy.enabled.is_(True), AppUser.active.is_(True), AppUser.role == Role.EMPLOYEE)
-        .order_by(MobileAccessPolicy.id).limit(max(0, status.seats_allowed)).all())]
+        .order_by(MobileAccessPolicy.id).limit(max(0, status.seats_allowed)).execution_options(**ALL_TENANTS).all())]
     return user_id in ids
 
 

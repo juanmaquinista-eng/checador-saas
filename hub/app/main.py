@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, Res
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from datetime import timedelta
 from app.config import settings
 from app.biostar_config import (BioStarConnectionInput, save_connection_settings, runtime_configuration_payload)
@@ -35,7 +36,7 @@ from app.directory import router as directory_router
 from app.platform_admin import router as platform_router
 from app.schedules import router as schedules_router
 from app import report_mail as _report_mail
-from app import licensing
+from app import leader, licensing
 from app import privacy as _privacy
 from app import legal as _legal
 from app.observability import CLIENT_IP, REQUEST_ID, configure_logging, new_request_id
@@ -46,6 +47,7 @@ from app.license_codec import LicenseFormatError
 from app.gis import search_places, reverse_place, GeocodingError
 
 STATIC_DIR = Path(__file__).parent / "static"
+# shortcut: per server, so N servers allow N times more (the account lock in the DB holds); Redis past 2 servers
 FAILED_LOGINS: dict[str, deque] = defaultdict(deque)
 LOGGER = logging.getLogger("caneit.attendance")
 
@@ -116,6 +118,7 @@ async def lifespan(application: FastAPI):
         asyncio.create_task(periodic_biostar_outbox_sync()),
         asyncio.create_task(periodic_biostar_event_sync()),
         asyncio.create_task(periodic_maintenance()),
+        asyncio.create_task(periodic_settings_refresh()),
     ]
     try:
         yield
@@ -127,6 +130,10 @@ async def lifespan(application: FastAPI):
                 await task
             except asyncio.CancelledError:
                 pass
+        try:
+            leader.release()
+        except Exception:  # noqa: BLE001 - the lease then simply expires
+            LOGGER.warning("No se pudo liberar el turno de tareas programadas; otro servidor lo tomará al vencer.")
 
 
 def _biostar_companies() -> list[int]:
@@ -137,6 +144,8 @@ def _biostar_companies() -> list[int]:
 
 async def _for_each_biostar_company(work) -> None:
     """Run ``work(db)`` once per company, with that company's settings and data, one failure not stopping the rest."""
+    if not await asyncio.to_thread(leader.is_leader):
+        return
     for tid in _biostar_companies():
         token = current_tenant.set(tid)
         db = SessionLocal()
@@ -251,12 +260,26 @@ async def daily_backup_step() -> None:
     prune_backups()
 
 
+async def periodic_settings_refresh():
+    """Every server: pick up the settings another server saved (a company's rules, the platform's mail…)."""
+    from app import settings_store
+    while True:
+        await asyncio.sleep(15)
+        try:
+            await asyncio.to_thread(settings_store.refresh_if_changed)
+        except Exception:  # noqa: BLE001 - try again on the next round
+            LOGGER.exception("No se pudo releer la configuración guardada.")
+
+
 async def periodic_maintenance():
     """Health checks + alerts every 5 min; daily backup, pruning and privacy retention."""
     from app.observability import health_report, send_alerts
     await asyncio.sleep(30)
     last_daily = None
     while True:
+        if not await asyncio.to_thread(leader.is_leader):
+            await asyncio.sleep(leader.RENEW)  # another server runs alerts, backups, retention and report e-mails
+            continue
         db = SessionLocal()
         try:
             await send_alerts(await health_report(db))
@@ -284,6 +307,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.exception_handler(IntegrityError)
+async def _taken_email(request: Request, exc: IntegrityError):
+    """Two requests saved the same panel e-mail at the same instant: the database kept one, the other gets a 409."""
+    from app.migrations import PANEL_EMAIL_INDEX
+    if PANEL_EMAIL_INDEX not in str(exc.orig):
+        raise exc
+    return JSONResponse(status_code=409, content={"detail": "Ese correo ya lo usa otra cuenta del panel."})
 from app.setup_wizard import router as setup_router, setup_completed  # noqa: E402
 from app.system_admin import router as system_router  # noqa: E402
 from app import account as _account  # noqa: E402

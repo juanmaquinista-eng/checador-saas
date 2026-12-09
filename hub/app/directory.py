@@ -18,6 +18,7 @@ from app.db import get_db
 from app.models import AppUser, BioStarEmployee
 from app.biostar_sync import directory_entry
 from app.permissions import require_perm
+from app.scopes import ensure_in_scope
 from app.services import audit
 
 router = APIRouter(prefix="/api/admin/directory")
@@ -89,6 +90,7 @@ def update_employee(employee_id: str, payload: EmployeeIn, staff: AppUser = Depe
         raise HTTPException(404, "Empleado no encontrado.")
     if row.source != "local":
         raise HTTPException(409, "Este empleado viene de BioStar X: cámbialo allá.")
+    ensure_in_scope(db, staff, employee_id, manage=True)  # a supervisor only edits the people of their own area
     values = _clean(payload)
     if _email_taken(db, values["email"], exclude=employee_id):
         raise HTTPException(409, "Ya hay un empleado con ese correo.")

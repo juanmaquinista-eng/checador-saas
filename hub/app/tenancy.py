@@ -41,6 +41,14 @@ def set_tenant(db: Session, tenant_id: int) -> None:
     db.info[_KEY] = tenant_id
 
 
+def act_as(db: Session, tenant_id: int) -> None:
+    """For requests without a panel or phone token (activation, refresh, phone sign-in): the session sees that company
+    and the rest of the request reads its rules (session length, device confirmation, photo, time zone)."""
+    from app.config import current_tenant
+    set_tenant(db, tenant_id)
+    current_tenant.set(tenant_id)  # the request runs in its own copied context: nothing leaks to other requests
+
+
 def ensure_company_active(db: Session, tenant_id: int) -> None:
     from fastapi import HTTPException
     from app.models import Tenant
