@@ -184,6 +184,21 @@ def write_profile(company_id: int, payload: ProfileIn, admin: AppUser = Depends(
     return {"profile": payload.model_dump()}
 
 
+@router.get("/api/admin/company/profile")
+def own_profile(admin: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
+    return {"profile": get_profile(db, admin.tenant_id), **catalogs()}
+
+
+@router.put("/api/admin/company/profile")
+def write_own_profile(payload: ProfileIn, admin: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
+    if any(not getattr(payload, k) for k in REQUIRED_AT_SIGNUP):
+        raise HTTPException(422, "Completa el responsable y los datos de facturación.")
+    settings_store.set_value(db, _profile_key(admin.tenant_id), payload.model_dump())
+    audit(db, admin.id, "company.profile_updated", "tenant", str(admin.tenant_id), f"RFC {payload.rfc}")
+    db.commit()
+    return {"profile": payload.model_dump()}
+
+
 # ------------------------------------------------------------------ invitation link
 def token_hash(token: str) -> str:
     return hashlib.sha256(("caneit-signup:" + token).encode("ascii")).hexdigest()
@@ -195,6 +210,12 @@ def _now() -> datetime:
 
 def _aware(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+def require_public_url() -> None:
+    if not settings.panel_public_url.strip():  # account.panel_url would fall back to this computer's name
+        raise HTTPException(409, "Configura primero la dirección pública del panel (Servicios y configuración → Seguridad): "
+                                 "es la que lleva el enlace de registro.")
 
 
 def signup_link(token: str) -> str:
@@ -232,6 +253,7 @@ async def send_invite(db: Session, company: Tenant, email: str, actor: AppUser) 
     """Cancel any pending link of this company and send a new one. The caller commits."""
     import asyncio
     from app.notify import smtp_configured
+    require_public_url()
     if db.query(AppUser.id).filter(AppUser.tenant_id == company.id, AppUser.role == Role.ADMIN).execution_options(all_tenants=True).first():
         raise HTTPException(409, "Esta empresa ya tiene administrador: ya no necesita enlace de registro.")
     now = _now()
@@ -270,6 +292,7 @@ class ResendIn(BaseModel):
 async def invite_company(payload: InviteCompanyIn, admin: AppUser = Depends(require_admin), db: Session = Depends(get_db)):
     email = payload.admin_email.strip().lower()
     ensure_email_free(db, email)
+    require_public_url()  # before the company exists: a refused link leaves nothing behind
     company = Tenant(slug=payload.slug, name=payload.name.strip())
     db.add(company)
     try:

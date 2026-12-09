@@ -9,7 +9,7 @@ from app.db import SessionLocal
 from app.models import AppUser, CompanyInvite, PrivacyAcceptance, Role
 from app.tenancy import set_tenant
 from tests.test_v100_tenancy import _login
-from tests.test_v090_mobile_app import client  # noqa: F401  (fixture)
+from tests.test_v090_mobile_app import client, outbox  # noqa: F401  (fixtures)
 
 PASS = "Registro-Empresa-2026!q"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
@@ -17,6 +17,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 
 @pytest.fixture()
 def mails(monkeypatch):
+    monkeypatch.setattr(settings, "panel_public_url", "https://panel.ejemplo.mx")
     sent = []
     monkeypatch.setattr(company_signup, "SEND", lambda to, subject, body: sent.append({"to": to, "body": body}))
     return sent
@@ -47,6 +48,7 @@ FORM = {"full_name": "Dueña Cliente", "password": PASS, "terminos": "true", "pr
 
 def test_invited_company_signs_up_once_with_its_data(client, mails):
     created, email = _invite(client, mails)
+    assert created["link"].startswith("https://panel.ejemplo.mx/registro#t=")
     assert mails[-1]["to"] == email and created["link"] in mails[-1]["body"] and created["email_status"] == "sent"
     token = _token(created["link"])
     with SessionLocal() as db:  # only the hash is stored
@@ -136,3 +138,45 @@ def test_a_client_company_sets_its_app_rules_but_not_the_platform_ones(client):
     assert client.put("/api/admin/system/settings/privacy", headers=h, json={"privacy_acceptance_required": False}).status_code in (403, 422)
     assert "folder" not in client.get("/api/admin/evidence/summary", headers=h).json()
     assert "folder" in client.get("/api/admin/evidence/summary", headers=_platform(client)).json()
+
+
+def test_no_link_without_the_panel_public_address(client, mails, monkeypatch):
+    from app.models import Tenant
+    monkeypatch.setattr(settings, "panel_public_url", "")
+    slug = f"sin-dir-{uuid4().hex[:6]}"
+    r = client.post("/api/admin/platform/companies/invite", headers=_platform(client),
+                    json={"name": "Sin dirección", "slug": slug, "admin_email": f"a-{uuid4().hex[:6]}@x.mx"})
+    assert r.status_code == 409 and "dirección pública del panel" in r.json()["detail"]
+    with SessionLocal() as db:
+        assert db.query(Tenant).filter(Tenant.slug == slug).first() is None
+    assert mails == []
+
+
+def test_the_activation_page_shows_the_employees_company(client, outbox):
+    from tests.test_v090_mobile_app import _code_from
+    from tests.test_v100_tenancy import PASSWORD, _other_company
+    tid, admin, fence = _other_company()
+    h = _login(client, admin, PASSWORD)
+    assert client.put("/api/admin/branding", headers=h, json={"company_name": "Espiga", "tagline": "", "primary_color": "#aa3300"}).status_code == 200
+    employee = client.post("/api/admin/directory/employees", headers=h, json={"name": "Eva Sol"}).json()
+    created = client.post(f"/api/admin/biostar/employees/{employee['id']}/mobile-account", headers=h, json={
+        "username": f"eva.{uuid4().hex[:6]}", "enabled": True, "allowed_punch_types": ["entry", "exit"],
+        "allowed_geofence_ids": [fence], "send_invitation": True}).json()
+    preview = client.post("/api/mobile/v1/enroll/preview", json={"code": _code_from(created)}).json()
+    assert preview["company"] == "Espiga" and preview["primary_color"] == "#aa3300"
+    assert preview["logo_url"] == f"/branding/logo?company={tid}"
+
+
+def test_a_client_corrects_its_own_billing_data(client):
+    from tests.test_v100_tenancy import PASSWORD, _other_company
+    tid, admin, _ = _other_company()
+    h = _login(client, admin, PASSWORD)
+    full = {"contact_name": "Ana", "contact_email": "ana@x.mx", "rfc": "XYZ010101AB1", "tax_name": "X Y Z",
+            "tax_regime": "601", "tax_zip": "31000", "cfdi_use": "G03"}
+    assert client.put("/api/admin/company/profile", headers=h, json={**full, "rfc": ""}).status_code == 422
+    assert client.put("/api/admin/company/profile", headers=h, json={**full, "tax_regime": "612"}).status_code == 422  # física regime
+    r = client.put("/api/admin/company/profile", headers=h, json=full)
+    assert r.status_code == 200 and client.get("/api/admin/company/profile", headers=h).json()["profile"]["tax_name"] == "X Y Z"
+    platform = client.get(f"/api/admin/platform/companies/{tid}/profile", headers=_platform(client)).json()["profile"]
+    assert platform["rfc"] == "XYZ010101AB1"
+    assert client.get(f"/api/admin/platform/companies/{tid}/profile", headers=h).status_code == 403  # not another company's

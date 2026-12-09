@@ -480,7 +480,10 @@ def enroll_preview(payload: CodeIn, request: Request, db: Session = Depends(get_
     row = _lookup(db, request, payload.code)
     user = db.get(AppUser, row.app_user_id)
     _ensure_usable(row, user)
-    return {"full_name": user.full_name, "company": _company(db), "expires_at": _aware(row.expires_at).isoformat()}
+    from app.setup_wizard import branding
+    brand = branding(db)  # the employee's company, not the platform's
+    return {"full_name": user.full_name, "company": _company(db), "expires_at": _aware(row.expires_at).isoformat(),
+            "has_logo": brand["has_logo"], "logo_url": brand["logo_url"], "primary_color": brand["primary_color"]}
 
 
 async def notify_activation(to: str, full_name: str, device: str, when: str) -> None:

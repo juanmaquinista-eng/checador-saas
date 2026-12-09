@@ -10,14 +10,22 @@
   var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var server = location.host;
 
-  fetch('/api/mobile/v1/download-links', {headers: {'Accept': 'application/json'}})
-    .then(function (r) { return r.ok ? r.json() : {}; })
-    .catch(function () { return {}; })
-    .then(function (info) { render(info || {}); });
+  var json = function (r) { return r.ok ? r.json() : {}; };
+  var none = function () { return {}; };
+  // With a code, the brand of the employee's own company (download-links only knows the platform's).
+  var company = code ? fetch('/api/mobile/v1/enroll/preview', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code: code})}).then(json).catch(none) : Promise.resolve({});
+  Promise.all([fetch('/api/mobile/v1/download-links', {headers: {'Accept': 'application/json'}}).then(json).catch(none), company])
+    .then(function (both) {
+      var own = both[1].company ? {company: both[1].company, has_logo: both[1].has_logo, logo_url: both[1].logo_url,
+                                   primary_color: both[1].primary_color} : {};
+      render(Object.assign({}, both[0] || {}, own));
+    });
 
   function absolute(url) { return url && url.charAt(0) === '/' ? location.origin + url : url; }
 
   function render(info) {
+    if (/^#[0-9a-f]{6}$/i.test(info.primary_color || '')) document.documentElement.style.setProperty('--accent', info.primary_color);
     if (info.company) { $('company').textContent = info.company; document.title = 'Activar · ' + info.company; }
     if (info.has_logo) {
       var img = new Image(); img.alt = info.company || 'Logotipo'; img.src = info.logo_url || '/branding/logo';

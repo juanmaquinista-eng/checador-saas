@@ -266,6 +266,11 @@
       ${formHtml('privacy','Privacidad y retención', C().can('license.view') ? 'El texto del aviso se edita en «Salud y respaldos».' : 'El aviso que ven tus empleados se arma con tu razón social, domicilio y contacto ARCO.', s.privacy)}
       ${Object.keys(s.legal||{}).length ? formHtml('legal','Datos legales del proveedor','Llenan los <a href="/legal/terminos" target="_blank" rel="noopener">términos</a>, el <a href="/legal/privacidad" target="_blank" rel="noopener">aviso de privacidad</a>, la <a href="/legal/cookies" target="_blank" rel="noopener">política de cookies</a> y la <a href="/legal/reembolso" target="_blank" rel="noopener">de reembolso</a>. Los textos son borradores: revísalos con un abogado.', s.legal) : ''}`;
     bindForms(body);
+    if (!C().can('license.view') && C().state.user.role === 'admin') {  // a client company's own billing data
+      body.insertBefore(await window.CaneITCompanies.profileForm('/api/admin/company/profile', 'Responsable y facturación',
+        'Tal como aparecen en tu Constancia de Situación Fiscal. Con estos datos se emiten tus facturas.'), body.querySelector('.cfg-form[data-group="general"]'));
+    }
+    if (!C().can('license.view') && C().can('privacy.view')) body.append(await C().privacyCard());  // a client company's own notice
     if (Object.keys(s.legal||{}).length) legalEditor(body).catch(err => C().toast(err.message, true));
     showEvidenceSummary(body).catch(()=>{});
     $('brand-form').addEventListener('submit', async e => {

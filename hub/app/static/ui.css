@@ -410,3 +410,4 @@ input,select,textarea{font-weight:400}
 .signup-card form>.hint{margin:-4px 0 12px}
 .signup-checks{margin-top:0;gap:12px}
 .signup-checks a{color:var(--accent2)}
+#control-body>.form-card{margin-bottom:16px}

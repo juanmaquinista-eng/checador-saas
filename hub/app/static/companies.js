@@ -117,30 +117,41 @@
     view.querySelector('#co-done').addEventListener('click', () => { view.querySelector('#co-form-holder').innerHTML = ''; });
   }
 
-  async function openProfile(view, c) {
-    const {profile: p, tax_regimes, cfdi_uses} = await C().api(`/api/admin/platform/companies/${c.id}/profile`);
+  // Responsible person and billing data (SAT catalogs, CFDI 4.0). The platform edits any company's from Empresas;
+  // each client company edits its own from Configuración.
+  async function profileForm(url, title, intro, onDone) {
+    const {profile: p, tax_regimes, cfdi_uses} = await C().api(url);
     const opts = (list, value) => list.map((o) => `<option value="${o.code}"${o.code === value ? ' selected' : ''}>${o.code} · ${esc(o.name)}</option>`).join('');
     const input = (name, label, attrs = '', full = false) => `<div class="field${full ? ' full' : ''}"><label for="pf-${name}">${label}</label><input id="pf-${name}" name="${name}" value="${esc(p[name] || '')}" ${attrs}></div>`;
-    const holder = view.querySelector('#co-form-holder');
-    holder.innerHTML = `<div class="sync-card"><h4>${esc(c.name)}: responsable y facturación</h4><p>El cliente también puede llenarlos o corregirlos en su enlace de registro. Se guardan con los catálogos del SAT (CFDI 4.0) para facturar después.</p>
-      <form id="pf-form" class="form-grid">
+    const card = document.createElement('div');
+    card.className = 'form-card';
+    card.innerHTML = `<h4>${esc(title)}</h4><p class="helper">${intro}</p>
+      <form class="form-grid">
       ${input('contact_name', 'Nombre del responsable', 'maxlength="160"', true)}${input('contact_email', 'Correo del responsable', 'type="email" maxlength="200"')}${input('contact_phone', 'Teléfono del responsable', 'type="tel" maxlength="30"')}
       ${input('rfc', 'RFC', 'maxlength="13" autocapitalize="characters" spellcheck="false"')}${input('tax_zip', 'Código postal fiscal', 'inputmode="numeric" pattern="\\d{5}" maxlength="5"')}
       ${input('tax_name', 'Razón social fiscal (sin régimen societario)', 'maxlength="254"', true)}
       <div class="field full"><label for="pf-regime">Régimen fiscal</label><select id="pf-regime" name="tax_regime"><option value="">Sin definir</option>${opts(tax_regimes, p.tax_regime)}</select></div>
       <div class="field"><label for="pf-use">Uso del CFDI</label><select id="pf-use" name="cfdi_use">${opts(cfdi_uses, p.cfdi_use)}</select></div>
       ${input('billing_email', 'Correo para facturas', 'type="email" maxlength="200"')}
-      <div class="form-actions full"><button type="button" class="btn btn-secondary" id="pf-cancel">Cancelar</button><button class="btn btn-primary" type="submit">Guardar</button></div></form></div>`;
-    holder.querySelector('#pf-cancel').addEventListener('click', () => { holder.innerHTML = ''; });
-    holder.querySelector('#pf-form').addEventListener('submit', async (e) => {
+      <div class="form-actions full">${onDone ? '<button type="button" class="btn btn-secondary" data-cancel>Cancelar</button>' : ''}<button class="btn btn-primary" type="submit">Guardar</button></div></form>`;
+    card.querySelector('[data-cancel]')?.addEventListener('click', () => onDone());
+    card.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        await C().api(`/api/admin/platform/companies/${c.id}/profile`, {method: 'PUT', body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+        await C().api(url, {method: 'PUT', body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
         C().toast('Datos guardados.');
-        holder.innerHTML = '';
+        if (onDone) onDone();
       } catch (err) { C().toast(err.message, true); }
     });
+    return card;
   }
 
-  window.CaneITCompanies = { render };
+  async function openProfile(view, c) {
+    const holder = view.querySelector('#co-form-holder');
+    const close = () => { holder.innerHTML = ''; };
+    holder.replaceChildren(await profileForm(`/api/admin/platform/companies/${c.id}/profile`, `${c.name}: responsable y facturación`,
+      'El cliente también puede llenarlos o corregirlos: en su enlace de registro y después en su Configuración. Se guardan con los catálogos del SAT (CFDI 4.0) para facturar después.', close));
+  }
+
+  window.CaneITCompanies = { render, profileForm };
 })();
